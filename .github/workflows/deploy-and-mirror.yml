@@ -1,0 +1,258 @@
+name: Deploy to VPS and Mirror to IPFS
+
+on:
+  push:
+    branches:
+      - main
+      - production
+  workflow_dispatch:
+    inputs:
+      skip_ipfs:
+        description: 'Skip IPFS mirroring'
+        required: false
+        default: 'false'
+        type: boolean
+
+env:
+  DEPLOY_USER: cybertemplate
+  DEPLOY_HOST: ${{ secrets.VPS_HOST }}
+  DEPLOY_ROOT: /srv/cybertemplate
+
+jobs:
+  deploy:
+    name: Deploy to VPS
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      
+      - name: Setup SSH key
+        uses: webfactory/ssh-agent@v0.9.0
+        with:
+          ssh-private-key: ${{ secrets.VPS_SSH_KEY }}
+      
+      - name: Add VPS to known hosts
+        run: |
+          mkdir -p ~/.ssh
+          ssh-keyscan -H ${{ secrets.VPS_HOST }} >> ~/.ssh/known_hosts
+      
+      - name: Verify SSH connection
+        run: |
+          ssh -o BatchMode=yes -o ConnectTimeout=10 \
+            ${{ env.DEPLOY_USER }}@${{ env.DEPLOY_HOST }} \
+            'echo "SSH connection successful"'
+      
+      - name: Create deployment package
+        run: |
+          tar -czf deployment.tar.gz \
+            --exclude='.git' \
+            --exclude='.github' \
+            --exclude='__pycache__' \
+            --exclude='.pytest_cache' \
+            --exclude='.venv' \
+            --exclude='node_modules' \
+            --exclude='*.log' \
+            .
+      
+      - name: Upload deployment package
+        run: |
+          scp deployment.tar.gz \
+            ${{ env.DEPLOY_USER }}@${{ env.DEPLOY_HOST }}:/tmp/cybertemplate-deploy.tar.gz
+      
+      - name: Extract and prepare release
+        run: |
+          ssh ${{ env.DEPLOY_USER }}@${{ env.DEPLOY_HOST }} bash <<'ENDSSH'
+          set -euo pipefail
+          
+          TIMESTAMP=$(date -u +%Y%m%dT%H%M%SZ)
+          SHORT_SHA="${{ github.sha }}"
+          SHORT_SHA="${SHORT_SHA:0:7}"
+          RELEASE_NAME="${TIMESTAMP}-${SHORT_SHA}"
+          RELEASE_DIR="${{ env.DEPLOY_ROOT }}/releases/${RELEASE_NAME}"
+          
+          mkdir -p "${RELEASE_DIR}"
+          tar -xzf /tmp/cybertemplate-deploy.tar.gz -C "${RELEASE_DIR}"
+          rm /tmp/cybertemplate-deploy.tar.gz
+          
+          echo "${RELEASE_NAME}" > /tmp/release_name.txt
+          ENDSSH
+      
+      - name: Run health checks on new release
+        run: |
+          ssh ${{ env.DEPLOY_USER }}@${{ env.DEPLOY_HOST }} bash <<'ENDSSH'
+          set -euo pipefail
+          
+          RELEASE_NAME=$(cat /tmp/release_name.txt)
+          RELEASE_DIR="${{ env.DEPLOY_ROOT }}/releases/${RELEASE_NAME}"
+          
+          # Verify critical files exist
+          test -f "${RELEASE_DIR}/server.py" || { echo "Missing server.py"; exit 1; }
+          test -f "${RELEASE_DIR}/scripts/api_server.py" || { echo "Missing api_server.py"; exit 1; }
+          test -f "${RELEASE_DIR}/scripts/publish.sh" || { echo "Missing publish.sh"; exit 1; }
+          test -f "${RELEASE_DIR}/scripts/ipfs_mirror.sh" || { echo "Missing ipfs_mirror.sh"; exit 1; }
+          
+          # Make scripts executable
+          chmod +x "${RELEASE_DIR}/scripts/"*.sh
+          
+          echo "Health checks passed for release: ${RELEASE_NAME}"
+          ENDSSH
+      
+      - name: Atomic release switch
+        run: |
+          ssh ${{ env.DEPLOY_USER }}@${{ env.DEPLOY_HOST }} bash <<'ENDSSH'
+          set -euo pipefail
+          
+          RELEASE_NAME=$(cat /tmp/release_name.txt)
+          RELEASE_DIR="${{ env.DEPLOY_ROOT }}/releases/${RELEASE_NAME}"
+          CURRENT_LINK="${{ env.DEPLOY_ROOT }}/current"
+          
+          # Atomic symlink swap
+          ln -sfn "${RELEASE_DIR}" "${CURRENT_LINK}.next"
+          mv -Tf "${CURRENT_LINK}.next" "${CURRENT_LINK}"
+          
+          echo "Switched to release: ${RELEASE_NAME}"
+          ENDSSH
+      
+      - name: Restart services
+        run: |
+          ssh ${{ env.DEPLOY_USER }}@${{ env.DEPLOY_HOST }} \
+            'sudo systemctl restart cybertemplate-web.service cybertemplate-api.service'
+      
+      - name: Wait for services to stabilize
+        run: sleep 5
+      
+      - name: Verify services are running
+        run: |
+          ssh ${{ env.DEPLOY_USER }}@${{ env.DEPLOY_HOST }} bash <<'ENDSSH'
+          set -euo pipefail
+          
+          if ! systemctl is-active --quiet cybertemplate-web.service; then
+            echo "ERROR: Web service failed to start"
+            sudo journalctl -u cybertemplate-web.service -n 50
+            exit 1
+          fi
+          
+          if ! systemctl is-active --quiet cybertemplate-api.service; then
+            echo "ERROR: API service failed to start"
+            sudo journalctl -u cybertemplate-api.service -n 50
+            exit 1
+          fi
+          
+          echo "All services running successfully"
+          ENDSSH
+      
+      - name: Clean old releases
+        run: |
+          ssh ${{ env.DEPLOY_USER }}@${{ env.DEPLOY_HOST }} bash <<'ENDSSH'
+          set -euo pipefail
+          
+          RELEASES_DIR="${{ env.DEPLOY_ROOT }}/releases"
+          KEEP_RELEASES=10
+          
+          cd "${RELEASES_DIR}"
+          RELEASE_COUNT=$(find . -mindepth 1 -maxdepth 1 -type d | wc -l)
+          
+          if [ "${RELEASE_COUNT}" -gt "${KEEP_RELEASES}" ]; then
+            DELETE_COUNT=$((RELEASE_COUNT - KEEP_RELEASES))
+            find . -mindepth 1 -maxdepth 1 -type d | sort | head -n ${DELETE_COUNT} | xargs rm -rf
+            echo "Cleaned ${DELETE_COUNT} old releases"
+          fi
+          ENDSSH
+  
+  ipfs-mirror:
+    name: Mirror to IPFS
+    runs-on: ubuntu-latest
+    needs: deploy
+    if: ${{ github.event.inputs.skip_ipfs != 'true' }}
+    
+    steps:
+      - name: Setup SSH key
+        uses: webfactory/ssh-agent@v0.9.0
+        with:
+          ssh-private-key: ${{ secrets.VPS_SSH_KEY }}
+      
+      - name: Add VPS to known hosts
+        run: |
+          mkdir -p ~/.ssh
+          ssh-keyscan -H ${{ secrets.VPS_HOST }} >> ~/.ssh/known_hosts
+      
+      - name: Trigger IPFS mirror sync
+        run: |
+          ssh ${{ env.DEPLOY_USER }}@${{ secrets.VPS_HOST }} \
+            'sudo systemctl start cybertemplate-ipfs-mirror.service'
+      
+      - name: Wait for IPFS sync to complete
+        run: sleep 15
+      
+      - name: Retrieve IPFS CID
+        id: ipfs_output
+        run: |
+          CID=$(ssh ${{ env.DEPLOY_USER }}@${{ secrets.VPS_HOST }} \
+            'cat /srv/cybertemplate/ipfs-state/latest.cid 2>/dev/null || echo "not_available"')
+          echo "cid=${CID}" >> $GITHUB_OUTPUT
+          echo "IPFS CID: ${CID}"
+      
+      - name: Post IPFS gateway URL to summary
+        if: steps.ipfs_output.outputs.cid != 'not_available'
+        run: |
+          CID="${{ steps.ipfs_output.outputs.cid }}"
+          echo "## 🎉 Deployment Successful" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "**Clearweb:** https://\${{ secrets.VPS_HOST }}" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "**IPFS Mirror:**" >> $GITHUB_STEP_SUMMARY
+          echo "- CID: \`${CID}\`" >> $GITHUB_STEP_SUMMARY
+          echo "- Gateway: https://ipfs.io/ipfs/${CID}" >> $GITHUB_STEP_SUMMARY
+          echo "- Cloudflare: https://cloudflare-ipfs.com/ipfs/${CID}" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "**Commit:** ${{ github.sha }}" >> $GITHUB_STEP_SUMMARY
+
+  rollback:
+    name: Rollback on Failure
+    runs-on: ubuntu-latest
+    needs: [deploy]
+    if: failure()
+    
+    steps:
+      - name: Setup SSH key
+        uses: webfactory/ssh-agent@v0.9.0
+        with:
+          ssh-private-key: ${{ secrets.VPS_SSH_KEY }}
+      
+      - name: Add VPS to known hosts
+        run: |
+          mkdir -p ~/.ssh
+          ssh-keyscan -H ${{ secrets.VPS_HOST }} >> ~/.ssh/known_hosts
+      
+      - name: Rollback to previous release
+        run: |
+          ssh ${{ env.DEPLOY_USER }}@${{ secrets.VPS_HOST }} bash <<'ENDSSH'
+          set -euo pipefail
+          
+          RELEASES_DIR="${{ env.DEPLOY_ROOT }}/releases"
+          CURRENT=$(readlink -f "${{ env.DEPLOY_ROOT }}/current")
+          
+          # Find previous release (second most recent)
+          PREVIOUS=$(find "${RELEASES_DIR}" -mindepth 1 -maxdepth 1 -type d | \
+            sort -r | sed -n '2p')
+          
+          if [ -n "${PREVIOUS}" ] && [ -d "${PREVIOUS}" ]; then
+            ln -sfn "${PREVIOUS}" "${{ env.DEPLOY_ROOT }}/current.next"
+            mv -Tf "${{ env.DEPLOY_ROOT }}/current.next" "${{ env.DEPLOY_ROOT }}/current"
+            sudo systemctl restart cybertemplate-web.service cybertemplate-api.service
+            echo "Rolled back to: ${PREVIOUS}"
+          else
+            echo "No previous release found for rollback"
+            exit 1
+          fi
+          ENDSSH
+      
+      - name: Notify rollback
+        run: |
+          echo "## ⚠️ Deployment Failed - Rolled Back" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "The deployment encountered errors and was automatically rolled back." >> $GITHUB_STEP_SUMMARY
+          echo "Check the logs above for details." >> $GITHUB_STEP_SUMMARY

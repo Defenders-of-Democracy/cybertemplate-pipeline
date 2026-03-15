@@ -1,0 +1,1109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Evidence Archive Browser - Your Investigation</title>
+    <link rel="stylesheet" href="assets/theme.css">
+    <link rel="stylesheet" href="assets/filter-bar.css?v=2">
+    <style>
+        body {
+            display: flex;
+            height: 100vh;
+            overflow: hidden;
+            background: var(--color-cream);
+            margin: 0;
+            padding: 0;
+        }
+        .eb-sidebar {
+            width: 380px;
+            background: var(--color-surface);
+            border-right: 1px solid var(--color-border);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            box-shadow: 2px 0 10px rgba(0,0,0,0.05);
+            z-index: 10;
+        }
+        .eb-sidebar__header {
+            padding: var(--space-sm) var(--space-md);
+            border-bottom: 1px solid var(--color-border);
+            flex-shrink: 0;
+            background: var(--color-surface);
+        }
+        .eb-sidebar__header h1 {
+            font-size: 1.1rem;
+            margin: 0 0 var(--space-xs);
+            color: var(--color-navy);
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+        .eb-sidebar__nav {
+            display: flex;
+            gap: var(--space-md);
+            flex-wrap: nowrap;
+            overflow-x: auto;
+            padding-bottom: 2px;
+        }
+        .eb-sidebar__nav a {
+            font-size: 0.75rem;
+            font-weight: 600;
+            color: var(--color-text-muted);
+            text-decoration: none;
+            white-space: nowrap;
+            transition: color var(--transition-fast);
+        }
+        .eb-sidebar__nav a:hover { color: var(--color-accent); }
+        .eb-sidebar__filters {
+            padding: 0;
+            border-bottom: 1px solid var(--color-border);
+            flex-shrink: 0;
+            background: var(--color-surface-alt);
+        }
+        /* Filter Bar Overrides for Sidebar */
+        .eb-sidebar__filters .filter-bar {
+            padding: var(--space-sm);
+        }
+        .eb-sidebar__filters .filter-bar__pill-group {
+            margin-top: 8px;
+        }
+        .eb-sidebar__filters .filter-bar__pills {
+            gap: 4px;
+        }
+        .eb-sidebar__filters .filter-bar__pill {
+            padding: 4px 10px;
+            min-height: 28px;
+            font-size: 0.75rem;
+        }
+        .eb-sidebar__filters .filter-bar__pill-label {
+            margin-bottom: 4px;
+            font-size: 0.625rem;
+        }
+        .eb-sidebar__filters .filter-bar__search {
+            padding: 8px 12px;
+            font-size: 0.8125rem;
+        }
+        .eb-sidebar__count {
+            padding: 6px var(--space-md);
+            font-size: 0.75rem;
+            font-weight: 600;
+            color: var(--color-navy);
+            background: var(--color-cream);
+            border-bottom: 1px solid var(--color-border);
+            flex-shrink: 0;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .eb-sidebar__list {
+            flex: 1;
+            overflow-y: auto;
+            padding: var(--space-sm) var(--space-md);
+        }
+        .eb-group {
+            margin-bottom: var(--space-md);
+        }
+        .eb-group__header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: var(--space-sm) var(--space-sm);
+            background: var(--color-surface-alt);
+            border: 1px solid var(--color-border);
+            border-radius: var(--radius-md);
+            cursor: pointer;
+            user-select: none;
+            margin-bottom: var(--space-xs);
+            transition: background var(--transition-fast);
+        }
+        .eb-group__header:hover {
+            background: var(--color-cream-dark);
+        }
+        .eb-group__title {
+            font-size: 0.875rem;
+            font-weight: 600;
+            color: var(--color-navy);
+        }
+        .eb-group__badge {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 24px;
+            height: 22px;
+            padding: 0 6px;
+            font-size: 0.75rem;
+            font-weight: 700;
+            background: var(--color-navy);
+            color: white;
+            border-radius: 100px;
+        }
+        .eb-group__chevron {
+            font-size: 0.75rem;
+            color: var(--color-text-muted);
+            transition: transform var(--transition-fast);
+            margin-left: var(--space-sm);
+        }
+        .eb-group__header.collapsed .eb-group__chevron {
+            transform: rotate(-90deg);
+        }
+        .eb-group__items {
+            padding-left: var(--space-xs);
+        }
+        .eb-group__items.hidden {
+            display: none;
+        }
+        .eb-item {
+            display: block;
+            padding: var(--space-sm) var(--space-sm);
+            margin-bottom: 2px;
+            border-radius: var(--radius-sm);
+            cursor: pointer;
+            border-left: 3px solid var(--color-border);
+            transition: all var(--transition-fast);
+            text-decoration: none;
+            color: inherit;
+        }
+        .eb-item:hover {
+            background: var(--color-surface-alt);
+            border-left-color: var(--color-accent);
+        }
+        .eb-item.active {
+            background: var(--color-accent-light);
+            border-left-color: var(--color-accent);
+        }
+        .eb-item.confidence-high { border-left-color: var(--color-crimson); }
+        .eb-item.confidence-medium { border-left-color: var(--color-gold); }
+        .eb-item.confidence-low { border-left-color: var(--color-text-light); }
+        .eb-item__id {
+            font-size: 0.6875rem;
+            font-weight: 700;
+            color: var(--color-accent);
+            letter-spacing: 0.02em;
+        }
+        .eb-item__title {
+            font-size: 0.8125rem;
+            line-height: 1.4;
+            color: var(--color-text);
+            margin-top: 2px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+        }
+        .eb-item__title mark {
+            background: var(--color-gold-bg);
+            color: var(--color-text);
+            padding: 0 2px;
+            border-radius: 2px;
+        }
+        .eb-item__meta {
+            display: flex;
+            align-items: center;
+            gap: var(--space-xs);
+            margin-top: 4px;
+            flex-wrap: wrap;
+        }
+        .eb-item__tags {
+            display: flex;
+            gap: 3px;
+            flex-wrap: wrap;
+            margin-top: 3px;
+        }
+        .eb-item__tag {
+            font-size: 0.625rem;
+            padding: 1px 5px;
+            background: rgba(27,54,93,0.06);
+            color: var(--color-text-muted);
+            border-radius: 3px;
+        }
+        .eb-item__sector-badge {
+            font-size: 0.625rem;
+            font-weight: 600;
+            padding: 1px 6px;
+            background: rgba(46,139,87,0.1);
+            color: #2e8b57;
+            border-radius: 3px;
+            text-transform: uppercase;
+            letter-spacing: 0.03em;
+        }
+        .eb-main {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+        .eb-detail {
+            padding: var(--space-md) var(--space-lg);
+            border-bottom: 1px solid var(--color-border);
+            background: var(--color-surface);
+            flex-shrink: 0;
+        }
+        .eb-detail__title {
+            font-size: 1rem;
+            font-weight: 700;
+            color: var(--color-navy);
+            margin: 0 0 var(--space-xs);
+            line-height: 1.3;
+        }
+        .eb-detail__meta {
+            display: flex;
+            align-items: center;
+            gap: var(--space-sm);
+            flex-wrap: wrap;
+            font-size: 0.8125rem;
+            color: var(--color-text-muted);
+        }
+        .eb-detail__meta a {
+            color: var(--color-accent);
+            text-decoration: none;
+        }
+        .eb-detail__meta a:hover { text-decoration: underline; }
+        .eb-detail__expand {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            margin-top: var(--space-sm);
+            padding: 4px 10px;
+            font-size: 0.75rem;
+            font-weight: 500;
+            background: var(--color-surface-alt);
+            border: 1px solid var(--color-border);
+            border-radius: var(--radius-sm);
+            cursor: pointer;
+            color: var(--color-text-secondary);
+            font-family: var(--font-sans);
+        }
+        .eb-detail__expand:hover {
+            background: var(--color-cream-dark);
+            color: var(--color-text);
+        }
+        .eb-detail__extra {
+            display: none;
+            margin-top: var(--space-md);
+            padding-top: var(--space-md);
+            border-top: 1px solid var(--color-border);
+        }
+        .eb-detail__extra.expanded { display: block; }
+        .eb-detail__box {
+            background: var(--color-surface-alt);
+            padding: var(--space-sm) var(--space-md);
+            border-radius: var(--radius-sm);
+            margin-bottom: var(--space-sm);
+            border-left: 3px solid var(--color-gold);
+        }
+        .eb-detail__box--integrity {
+            border-left-color: var(--color-success);
+        }
+        .eb-detail__box--note {
+            border-left-color: var(--color-navy);
+            background: rgba(27,54,93,0.04);
+        }
+        .eb-detail__box-label {
+            font-size: 0.6875rem;
+            font-weight: 700;
+            color: var(--color-text-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            margin-bottom: 2px;
+        }
+        .eb-detail__box-text {
+            font-size: 0.8125rem;
+            line-height: 1.5;
+            color: var(--color-text-secondary);
+        }
+        .eb-detail__hash {
+            font-family: var(--font-mono);
+            font-size: 0.6875rem;
+            word-break: break-all;
+            color: var(--color-text-muted);
+        }
+        .eb-iframe {
+            flex: 1;
+            min-height: 0;
+            background: white;
+            overflow: hidden;
+        }
+        .eb-iframe iframe {
+            width: 100%;
+            height: 100%;
+            border: none;
+        }
+        .eb-placeholder {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100%;
+            color: var(--color-text-muted);
+            gap: var(--space-md);
+            padding: var(--space-xl);
+            text-align: center;
+        }
+        .eb-placeholder__icon {
+            font-size: 3rem;
+            opacity: 0.3;
+        }
+        .eb-placeholder__text {
+            font-size: 1rem;
+        }
+        .eb-loading {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: var(--space-2xl);
+            color: var(--color-text-muted);
+        }
+        .eb-error {
+            padding: var(--space-lg);
+            background: var(--color-critical-bg);
+            color: var(--color-critical);
+            border-radius: var(--radius-md);
+            margin: var(--space-md);
+        }
+        .eb-fallback {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100%;
+            padding: var(--space-2xl) var(--space-xl);
+            text-align: center;
+            gap: var(--space-md);
+            overflow-y: auto;
+        }
+        .eb-fallback__icon {
+            font-size: 3rem;
+            opacity: 0.4;
+        }
+        .eb-fallback__title {
+            font-size: 1.125rem;
+            font-weight: 700;
+            color: var(--color-navy);
+        }
+        .eb-fallback__desc {
+            font-size: 0.9375rem;
+            color: var(--color-text-muted);
+            max-width: 500px;
+        }
+        .eb-fallback__link {
+            display: inline-block;
+            padding: 10px 24px;
+            background: var(--color-navy);
+            color: white;
+            border-radius: var(--radius-md);
+            font-weight: 600;
+            font-size: 0.9375rem;
+            text-decoration: none;
+            transition: background var(--transition-fast);
+        }
+        .eb-fallback__link:hover {
+            background: var(--color-navy-light);
+            color: white;
+        }
+        .eb-fallback__url {
+            font-family: var(--font-mono);
+            font-size: 0.75rem;
+            color: var(--color-text-muted);
+            word-break: break-all;
+            max-width: 500px;
+        }
+        .eb-fallback__summary {
+            font-size: 0.875rem;
+            color: var(--color-text-secondary);
+            max-width: 500px;
+            line-height: 1.6;
+            text-align: left;
+            background: var(--color-surface-alt);
+            padding: var(--space-md);
+            border-radius: var(--radius-md);
+            border-left: 3px solid var(--color-gold);
+        }
+        .eb-fallback__tags {
+            display: flex;
+            gap: 4px;
+            flex-wrap: wrap;
+            justify-content: center;
+            max-width: 500px;
+        }
+        .eb-fallback__health {
+            font-size: 0.8125rem;
+            color: var(--color-warning);
+            background: var(--color-warning-bg);
+            padding: 8px 16px;
+            border-radius: var(--radius-sm);
+            border-left: 3px solid var(--color-warning);
+        }
+        /* Tier badges */
+        .eb-tier-badge { font-size: 0.625rem; font-weight: 700; padding: 1px 6px; border-radius: 3px; letter-spacing: 0.02em; }
+        .eb-tier-badge--t1 { background: var(--color-crimson-bg); color: var(--color-crimson); }
+        .eb-tier-badge--t2 { background: var(--color-gold-bg); color: #8b6914; }
+        .eb-tier-badge--t3 { background: rgba(27,54,93,0.08); color: var(--color-navy); }
+        .eb-tier-badge--t4 { background: var(--color-surface-alt); color: var(--color-text-muted); }
+        @keyframes eb-tier-pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.7; }
+        }
+        .eb-tier-badge--t1 { animation: eb-tier-pulse 2.5s ease-in-out infinite; }
+        /* Tier filter pills (custom, outside FilterBar) */
+        .eb-tier-filters {
+            padding: 0 var(--space-sm) var(--space-sm);
+            background: var(--color-surface-alt);
+            border-bottom: 1px solid var(--color-border);
+        }
+        .eb-tier-filters__label {
+            display: block;
+            font-size: 0.625rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.07em;
+            color: #8899a8;
+            margin-bottom: 4px;
+            padding-left: 1px;
+        }
+        .eb-tier-filters__pills {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 4px;
+        }
+        .eb-tier-pill {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: 4px 10px;
+            min-height: 28px;
+            font-size: 0.75rem;
+            font-weight: 500;
+            cursor: pointer;
+            border-radius: 4px;
+            border: 1px solid #dce3eb;
+            background: #fff;
+            color: #4a5568;
+            user-select: none;
+            transition: all 0.15s ease;
+            white-space: nowrap;
+        }
+        .eb-tier-pill:hover { border-color: #1b365d; color: #1b365d; background: #f8fafc; }
+        .eb-tier-pill--active.eb-tier-pill--t1 { border-color: var(--color-crimson); background: var(--color-crimson); color: #fff; font-weight: 600; }
+        .eb-tier-pill--active.eb-tier-pill--t2 { border-color: #8b6914; background: #8b6914; color: #fff; font-weight: 600; }
+        .eb-tier-pill--active.eb-tier-pill--t3 { border-color: var(--color-navy); background: var(--color-navy); color: #fff; font-weight: 600; }
+        .eb-tier-pill--active.eb-tier-pill--t4 { border-color: #718096; background: #718096; color: #fff; font-weight: 600; }
+        .eb-sort-btn {
+            font-size: 0.6875rem;
+            font-weight: 600;
+            cursor: pointer;
+            background: none;
+            border: 1px solid var(--color-border);
+            border-radius: 3px;
+            padding: 2px 8px;
+            color: var(--color-text-muted);
+            font-family: var(--font-sans);
+            transition: all 0.15s ease;
+        }
+        .eb-sort-btn:hover { border-color: var(--color-navy); color: var(--color-navy); }
+        .eb-sort-btn--active { background: var(--color-navy); color: #fff; border-color: var(--color-navy); }
+        @media (max-width: 767px) {
+            body { flex-direction: column; height: auto; min-height: 100vh; overflow: auto; }
+            .eb-sidebar {
+                width: 100%;
+                max-height: 45vh;
+                min-height: 200px;
+                border-right: none;
+                border-bottom: 1px solid var(--color-border);
+            }
+            .eb-main { min-height: 55vh; }
+            .eb-detail { padding: var(--space-sm) var(--space-md); }
+        }
+    </style>
+</head>
+<body>
+    <div class="eb-sidebar">
+        <div class="eb-sidebar__header">
+            <h1>Evidence Archives</h1>
+            <div class="eb-sidebar__nav">
+                <a href="index.html">Home</a>
+                <a href="report.html">Report</a>
+                <a href="knowledge-graph.html">Knowledge Graph</a>
+                <a href="timelines.html">Timelines</a>
+            </div>
+        </div>
+        <div class="eb-sidebar__filters" id="filter-container"></div>
+        <div class="eb-tier-filters" id="tier-filter-container">
+            <label class="eb-tier-filters__label">Evidence Tier</label>
+            <div class="eb-tier-filters__pills">
+                <button type="button" class="eb-tier-pill eb-tier-pill--t1" data-tier="1">T1 Smoking Gun</button>
+                <button type="button" class="eb-tier-pill eb-tier-pill--t2" data-tier="2">T2 Strong</button>
+                <button type="button" class="eb-tier-pill eb-tier-pill--t3" data-tier="3">T3 Context</button>
+                <button type="button" class="eb-tier-pill eb-tier-pill--t4" data-tier="4">T4 Raw</button>
+            </div>
+        </div>
+        <div class="eb-sidebar__count" id="evidence-count"></div>
+        <div class="eb-sidebar__list" id="evidence-list">
+            <div class="eb-loading">Loading evidence...</div>
+        </div>
+    </div>
+    <div class="eb-main">
+        <div class="eb-detail" id="detail-panel" style="display:none;"></div>
+        <div class="eb-iframe" id="iframe-container">
+            <div class="eb-placeholder">
+                <div class="eb-placeholder__icon">&#128269;</div>
+                <div class="eb-placeholder__text">Select an evidence item from the sidebar to view</div>
+            </div>
+        </div>
+    </div>
+
+    <script src="assets/filter-bar.js?v=2"></script>
+    <script src="assets/evidence-loader.js?v=3"></script>
+    <script>
+    (function() {
+        'use strict';
+
+        var allEvidence = [];
+        var filteredEvidence = [];
+        var currentSearch = '';
+        var filterBar = null;
+        var tierLookup = {};        // title → tier number
+        var activeTiers = [];       // array of active tier numbers (e.g. [1, 2])
+        var sortByTier = false;
+        var HYP_NAMES = {
+            'H1': 'Hypothesis One',
+            'H2': 'Hypothesis Two',
+            'H3': 'Hypothesis Three',
+            'H4': 'Hypothesis Four',
+            'H5': 'Hypothesis Five'
+        };
+
+        function getURLParams() {
+            var params = new URLSearchParams(window.location.search);
+            return {
+                hypothesis: params.get('hypothesis'),
+                sector: params.get('sector'),
+                confidence: params.get('confidence'),
+                search: params.get('search') || params.get('q'),
+                id: params.get('id')
+            };
+        }
+
+        function loadTierData(callback) {
+            var tierFiles = [
+                { file: 'scripts/audit_results/evidence_tiers/tier1_smoking_gun.json', tier: 1 },
+                { file: 'scripts/audit_results/evidence_tiers/tier2_strong_support.json', tier: 2 },
+                { file: 'scripts/audit_results/evidence_tiers/tier3_contextual.json', tier: 3 },
+                { file: 'scripts/audit_results/evidence_tiers/tier4_raw_catalog.json', tier: 4 }
+            ];
+            var loaded = 0;
+            var total = tierFiles.length;
+            tierFiles.forEach(function(tf) {
+                fetch(tf.file + '?v=' + Date.now())
+                    .then(function(r) { return r.ok ? r.json() : { items: [] }; })
+                    .then(function(data) {
+                        (data.items || []).forEach(function(item) {
+                            if (item.title) {
+                                tierLookup[item.title] = tf.tier;
+                            }
+                        });
+                    })
+                    .catch(function() { /* tier file not available — skip */ })
+                    .then(function() {
+                        loaded++;
+                        if (loaded >= total && callback) callback();
+                    });
+            });
+        }
+
+        function getTier(item) {
+            if (!item) return 0;
+            if (tierLookup[item.title]) return tierLookup[item.title];
+            // Fallback: try partial match on truncated titles
+            var keys = Object.keys(tierLookup);
+            for (var i = 0; i < keys.length; i++) {
+                if (item.title && (item.title.indexOf(keys[i]) === 0 || keys[i].indexOf(item.title) === 0)) {
+                    return tierLookup[keys[i]];
+                }
+            }
+            return 0; // untiered
+        }
+
+        function tierLabel(n) {
+            var labels = { 1: 'T1', 2: 'T2', 3: 'T3', 4: 'T4' };
+            return labels[n] || '';
+        }
+
+        function bindTierPills() {
+            document.querySelectorAll('.eb-tier-pill').forEach(function(pill) {
+                pill.addEventListener('click', function() {
+                    var tier = parseInt(this.dataset.tier, 10);
+                    var idx = activeTiers.indexOf(tier);
+                    if (idx !== -1) {
+                        activeTiers.splice(idx, 1);
+                        this.classList.remove('eb-tier-pill--active');
+                    } else {
+                        activeTiers.push(tier);
+                        this.classList.add('eb-tier-pill--active');
+                    }
+                    // Re-apply current filter state
+                    var state = filterBar ? filterBar.getState() : {};
+                    applyFilters(state);
+                });
+            });
+        }
+
+        function escapeHTML(str) {
+            if (!str) return '';
+            var div = document.createElement('div');
+            div.textContent = str;
+            return div.innerHTML;
+        }
+
+        function highlightText(text, query) {
+            if (!query || !text) return escapeHTML(text);
+            var escaped = escapeHTML(text);
+            var q = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            var re = new RegExp('(' + q + ')', 'gi');
+            return escaped.replace(re, '<mark>$1</mark>');
+        }
+
+        function groupByHypothesis(items) {
+            var groups = {};
+            var order = ['H1', 'H2', 'H3', 'H4', 'H5', 'Other'];
+            items.forEach(function(item) {
+                var badges = item.hypothesis_badges || [];
+                if (badges.length === 0) {
+                    if (!groups['Other']) groups['Other'] = [];
+                    groups['Other'].push(item);
+                } else {
+                    badges.forEach(function(b) {
+                        if (!groups[b]) groups[b] = [];
+                        groups[b].push(item);
+                    });
+                }
+            });
+            var result = [];
+            order.forEach(function(key) {
+                if (groups[key]) {
+                    result.push({
+                        id: key,
+                        name: key === 'Other' ? 'General Evidence' : key + ': ' + (HYP_NAMES[key] || key),
+                        items: groups[key]
+                    });
+                }
+            });
+            Object.keys(groups).forEach(function(key) {
+                if (order.indexOf(key) === -1) {
+                    result.push({ id: key, name: key, items: groups[key] });
+                }
+            });
+            return result;
+        }
+
+        function renderList(items, searchQuery) {
+            var listEl = document.getElementById('evidence-list');
+            var countEl = document.getElementById('evidence-count');
+
+            if (items.length === 0) {
+                listEl.innerHTML = '<div class="eb-loading">No evidence matches your filters.</div>';
+                countEl.textContent = '0 items';
+                return;
+            }
+
+            var countHtml = '<span>' + items.length + ' of ' + allEvidence.length + ' items</span>';
+            countHtml += '<span style="display:flex;gap:4px;">';
+            countHtml += '<button type="button" class="eb-sort-btn' + (!sortByTier ? '' : ' eb-sort-btn--active') + '" id="sort-tier-btn">By Tier</button>';
+            countHtml += '</span>';
+            countEl.innerHTML = countHtml;
+            document.getElementById('sort-tier-btn').addEventListener('click', function() {
+                sortByTier = !sortByTier;
+                this.classList.toggle('eb-sort-btn--active', sortByTier);
+                var state = filterBar ? filterBar.getState() : {};
+                applyFilters(state);
+            });
+
+            // Sort by tier if active
+            if (sortByTier) {
+                items = items.slice().sort(function(a, b) {
+                    var ta = getTier(a) || 99;
+                    var tb = getTier(b) || 99;
+                    return ta - tb;
+                });
+            }
+
+            var groups = groupByHypothesis(items);
+            var html = '';
+
+            groups.forEach(function(group) {
+                html += '<div class="eb-group">';
+                html += '<div class="eb-group__header" data-group="' + group.id + '">';
+                html += '<span class="eb-group__title">' + escapeHTML(group.name) + '</span>';
+                html += '<span><span class="eb-group__badge">' + group.items.length + '</span>';
+                html += '<span class="eb-group__chevron">&#9660;</span></span>';
+                html += '</div>';
+                html += '<div class="eb-group__items">';
+
+                group.items.forEach(function(item) {
+                    var confClass = 'confidence-' + (item.confidence || 'medium');
+                    var titleDisplay = item.title.length > 120 ? item.title.substring(0, 120) + '...' : item.title;
+                    html += '<div class="eb-item ' + confClass + '" data-id="' + item.evidence_id + '">';
+                    html += '<div class="eb-item__id">' + item.evidence_id + '</div>';
+                    html += '<div class="eb-item__title">' + highlightText(titleDisplay, searchQuery) + '</div>';
+                    html += '<div class="eb-item__meta">';
+                    html += '<span class="confidence-indicator confidence-indicator--' + item.confidence + '">';
+                    html += '<span class="confidence-dot confidence-dot--' + item.confidence + '"></span> ';
+                    html += item.confidence.toUpperCase();
+                    html += '</span>';
+                    var itemTier = getTier(item);
+                    if (itemTier >= 1 && itemTier <= 4) {
+                        html += '<span class="eb-tier-badge eb-tier-badge--t' + itemTier + '">' + tierLabel(itemTier) + '</span>';
+                    }
+                    if (item.hypothesis_badges && item.hypothesis_badges.length) {
+                        item.hypothesis_badges.forEach(function(b) {
+                            html += '<span class="evidence-tag evidence-tag--' + b.toLowerCase() + '">' + b + '</span>';
+                        });
+                    }
+                    if (item.sector) {
+                        html += '<span class="eb-item__sector-badge">' + escapeHTML(item.sector) + '</span>';
+                    }
+                    html += '</div>';
+                    if (item.tags && item.tags.length) {
+                        html += '<div class="eb-item__tags">';
+                        item.tags.slice(0, 4).forEach(function(t) {
+                            html += '<span class="eb-item__tag">' + escapeHTML(t) + '</span>';
+                        });
+                        if (item.tags.length > 4) html += '<span class="eb-item__tag">+' + (item.tags.length - 4) + '</span>';
+                        html += '</div>';
+                    }
+                    html += '</div>';
+                });
+
+                html += '</div></div>';
+            });
+
+            listEl.innerHTML = html;
+            bindListEvents();
+        }
+
+        function bindListEvents() {
+            document.querySelectorAll('.eb-group__header').forEach(function(header) {
+                header.addEventListener('click', function() {
+                    var items = this.nextElementSibling;
+                    var isCollapsed = this.classList.toggle('collapsed');
+                    items.classList.toggle('hidden', isCollapsed);
+                });
+            });
+
+            document.querySelectorAll('.eb-item').forEach(function(item) {
+                item.addEventListener('click', function() {
+                    var id = this.dataset.id;
+                    selectEvidence(id, this);
+                });
+            });
+        }
+
+                function selectEvidence(evidenceId, itemEl) {
+            var evidence = allEvidence.find(function(e) { return e.evidence_id === evidenceId; });
+            if (!evidence) return;
+
+            document.querySelectorAll('.eb-item').forEach(function(el) { el.classList.remove('active'); });
+            if (itemEl) itemEl.classList.add('active');
+
+            var panel = document.getElementById('detail-panel');
+            panel.style.display = '';
+
+            var badgesHtml = '';
+            if (evidence.hypothesis_badges && evidence.hypothesis_badges.length) {
+                evidence.hypothesis_badges.forEach(function(b) {
+                    badgesHtml += '<span class="evidence-tag evidence-tag--' + b.toLowerCase() + '">' + b + ': ' + (HYP_NAMES[b] || b) + '</span>';
+                });
+            }
+
+            var integrityHtml = '';
+            if (evidence.sha256 || evidence.signature || evidence.chain_of_custody) {
+                integrityHtml += '<div class="eb-detail__box eb-detail__box--integrity">';
+                integrityHtml += '<div class="eb-detail__box-label">Integrity Verification</div>';
+                if (evidence.sha256) {
+                    integrityHtml += '<div class="eb-detail__box-text"><strong>SHA-256:</strong> <span class="eb-detail__hash">' + escapeHTML(evidence.sha256) + '</span></div>';
+                }
+                if (evidence.signature) {
+                    integrityHtml += '<div class="eb-detail__box-text"><strong>Signature:</strong> ';
+                    integrityHtml += '<span class="integrity-badge integrity-badge--' + (evidence.signature_verified ? 'verified' : 'unverified') + '">';
+                    integrityHtml += (evidence.signature_verified ? '&#10003; Verified' : '&#9888; Unverified') + '</span>';
+                    integrityHtml += '</div>';
+                }
+                if (evidence.chain_of_custody && typeof evidence.chain_of_custody === 'object') {
+                    var coc = evidence.chain_of_custody;
+                    if (coc.original_source) integrityHtml += '<div class="eb-detail__box-text"><strong>Original Source:</strong> ' + escapeHTML(coc.original_source) + '</div>';
+                    if (coc.collection_path) integrityHtml += '<div class="eb-detail__box-text"><strong>Collection Path:</strong> ' + escapeHTML(coc.collection_path) + '</div>';
+                    if (coc.cache_status) integrityHtml += '<div class="eb-detail__box-text"><strong>Cache:</strong> ' + escapeHTML(coc.cache_status) + '</div>';
+                } else if (evidence.chain_of_custody && typeof evidence.chain_of_custody === 'string') {
+                    integrityHtml += '<div class="eb-detail__box-text"><strong>Chain of Custody:</strong> ' + escapeHTML(evidence.chain_of_custody) + '</div>';
+                }
+                if (evidence.author) {
+                    integrityHtml += '<div class="eb-detail__box-text"><strong>Author:</strong> ' + escapeHTML(evidence.author) + '</div>';
+                }
+                if (evidence.collection_date) {
+                    integrityHtml += '<div class="eb-detail__box-text"><strong>Collection Date:</strong> ' + escapeHTML(evidence.collection_date) + '</div>';
+                }
+                integrityHtml += '</div>';
+            }
+
+            var detailTier = getTier(evidence);
+            var detailTierHtml = (detailTier >= 1 && detailTier <= 4)
+                ? '<span class="eb-tier-badge eb-tier-badge--t' + detailTier + '">' + tierLabel(detailTier) + '</span>'
+                : '';
+
+            panel.innerHTML = '<div class="eb-detail__title">' + escapeHTML(evidence.title) + '</div>' +
+                '<div class="eb-detail__meta">' +
+                    '<strong>' + evidence.evidence_id + '</strong>' +
+                    '<span class="confidence-indicator confidence-indicator--' + evidence.confidence + '">' +
+                        '<span class="confidence-dot confidence-dot--' + evidence.confidence + '"></span> ' + evidence.confidence.toUpperCase() +
+                    '</span>' +
+                    detailTierHtml +
+                    (evidence.sector ? '<span>' + escapeHTML(evidence.sector) + '</span>' : '') +
+                    badgesHtml +
+                    (evidence.url ? '<a href="' + escapeHTML(evidence.url) + '" target="_blank" rel="noopener">Open original &#8594;</a>' : '') +
+                '</div>' +
+                (evidence.researcher_note ? '<div class="eb-detail__box eb-detail__box--note"><div class="eb-detail__box-label">Researcher Note</div><div class="eb-detail__box-text">' + escapeHTML(evidence.researcher_note) + '</div></div>' : '') +
+                '<button type="button" class="eb-detail__expand" onclick="this.nextElementSibling.classList.toggle(\'expanded\');this.textContent=this.nextElementSibling.classList.contains(\'expanded\')?\'Hide details\':\'Show details\'">Show details</button>' +
+                '<div class="eb-detail__extra">' +
+                    (evidence.excerpt ? '<div class="eb-detail__box"><div class="eb-detail__box-label">Summary</div><div class="eb-detail__box-text">' + escapeHTML(evidence.excerpt) + '</div></div>' : '') +
+                    integrityHtml +
+                '</div>';
+
+            var container = document.getElementById('iframe-container');
+            container.innerHTML = '';
+
+            var archivePath = evidence.archive_file || evidence.file || "";
+            if (!archivePath && window._archiveIndex && window._archiveIndex[String(evidence.id)]) {
+                archivePath = window._archiveIndex[String(evidence.id)];
+            }
+            
+            // Normalize path for iframe display
+            if (archivePath && !archivePath.startsWith('archives/') && !archivePath.startsWith('http')) {
+                archivePath = 'archives/' + archivePath;
+            }
+
+            var hasLocalArchive = archivePath && archivePath.indexOf('archives/') === 0 && archivePath.length > 9;
+
+            if (hasLocalArchive) {
+                var iframe = document.createElement('iframe');
+                iframe.src = archivePath;
+                iframe.title = 'Evidence archive: ' + evidence.title;
+                iframe.loading = 'lazy';
+                iframe.onerror = function() {
+                    container.innerHTML = '<div class="eb-fallback"><div class="eb-fallback__icon">&#9888;</div><div class="eb-fallback__title">Archive Failed to Load</div><div class="eb-fallback__desc">The archived page could not be loaded.</div>' + (evidence.url ? '<a href="' + escapeHTML(evidence.url) + '" target="_blank" rel="noopener" class="eb-fallback__link">View Original Source &#8594;</a>' : '') + '</div>';
+                };
+                container.appendChild(iframe);
+            } else {
+                var fallback = document.createElement('div');
+                fallback.className = 'eb-fallback';
+                var fbHtml = '<div class="eb-fallback__icon">&#128279;</div>';
+                fbHtml += '<div class="eb-fallback__title">No Local Archive</div>';
+                fbHtml += '<div class="eb-fallback__desc">This evidence item does not have a locally archived copy.</div>';
+                if (evidence.url) {
+                    fbHtml += '<a href="' + escapeHTML(evidence.url) + '" target="_blank" rel="noopener" class="eb-fallback__link">View Original Source &#8594;</a>';
+                    fbHtml += '<div class="eb-fallback__url">' + escapeHTML(evidence.url) + '</div>';
+                }
+                if (evidence.excerpt) {
+                    fbHtml += '<div class="eb-fallback__summary"><strong>Summary:</strong> ' + escapeHTML(evidence.excerpt) + '</div>';
+                }
+                if (evidence.tags && evidence.tags.length) {
+                    fbHtml += '<div class="eb-fallback__tags">';
+                    evidence.tags.forEach(function(t) {
+                        fbHtml += '<span class="eb-item__tag">' + escapeHTML(t) + '</span>';
+                    });
+                    fbHtml += '</div>';
+                }
+                var healthIssues = [];
+                if (!evidence.sha256) healthIssues.push('No SHA-256 hash');
+                if (!evidence.author) healthIssues.push('No author/collector');
+                if (!evidence.collection_date) healthIssues.push('No collection date');
+                if (healthIssues.length) {
+                    fbHtml += '<div class="eb-fallback__health"><strong>Missing metadata:</strong> ' + healthIssues.join(' &middot; ') + '</div>';
+                }
+                fallback.innerHTML = fbHtml;
+                container.appendChild(fallback);
+            }
+        }
+
+
+        function applyFilters(filterState) {
+            var search = (filterState && filterState.search) || '';
+            currentSearch = search;
+
+            filteredEvidence = allEvidence.filter(function(item) {
+                if (search) {
+                    var text = [
+                        item.evidence_id, item.title, item.excerpt, item.sector,
+                        item.hypothesis, (item.hypothesis_badges || []).join(' '),
+                        (item.tags || []).join(' ')
+                    ].join(' ').toLowerCase();
+                    if (text.indexOf(search.toLowerCase()) === -1) return false;
+                }
+
+                if (filterState && filterState.hypotheses && filterState.hypotheses.length) {
+                    var badges = item.hypothesis_badges || [];
+                    if (!badges.length) return false;
+                    var match = filterState.hypotheses.some(function(h) {
+                        return badges.indexOf(h) !== -1;
+                    });
+                    if (!match) return false;
+                }
+
+                if (filterState && filterState.confidence && filterState.confidence.length) {
+                    if (filterState.confidence.indexOf(item.confidence) === -1) return false;
+                }
+
+                if (filterState && filterState.sectors && filterState.sectors.length) {
+                    var sec = (item.sector || '').toLowerCase();
+                    var match2 = filterState.sectors.some(function(s) {
+                        return sec.indexOf(s.toLowerCase()) !== -1;
+                    });
+                    if (!match2) return false;
+                }
+
+                // Tier filtering
+                if (activeTiers.length) {
+                    var t = getTier(item);
+                    if (activeTiers.indexOf(t) === -1) return false;
+                }
+
+                return true;
+            });
+
+            renderList(filteredEvidence, search);
+        }
+
+        function initFromURL() {
+            var params = getURLParams();
+            var initialState = { search: '', hypotheses: {}, sectors: {}, confidence: {} };
+
+            if (params.hypothesis) {
+                var hyps = params.hypothesis.toUpperCase().split(',');
+                ['H1','H2','H3','H4','H5'].forEach(function(h) {
+                    initialState.hypotheses[h] = hyps.indexOf(h) !== -1;
+                });
+            }
+
+            if (params.sector) {
+                initialState.sectors[params.sector] = true;
+            }
+
+            if (params.confidence) {
+                var confs = params.confidence.toLowerCase().split(',');
+                ['high','medium','low'].forEach(function(c) {
+                    initialState.confidence[c] = confs.indexOf(c) !== -1;
+                });
+            }
+
+            if (params.search) {
+                initialState.search = params.search;
+            }
+
+            return { initialState: initialState, selectId: params.id };
+        }
+
+        function init() {
+            var urlConfig = initFromURL();
+
+            // Bind tier pill click handlers
+            bindTierPills();
+
+            EvidenceLoader.load(function(err, data) {
+                if (err) {
+                    document.getElementById('evidence-list').innerHTML =
+                        '<div class="eb-error">Failed to load evidence manifest. ' + escapeHTML(err.message) + '</div>';
+                    return;
+                }
+
+                allEvidence = data;
+
+                // Load tier data in parallel with archive index
+                loadTierData(function() {
+                    // Re-render with tier badges once tier data is loaded
+                    var state = filterBar ? filterBar.getState() : {};
+                    applyFilters(state);
+                });
+
+                fetch('archives/index.json?v=' + Date.now())
+                    .then(function(r) { return r.ok ? r.json() : {}; })
+                    .then(function(idx) { window._archiveIndex = idx; })
+                    .catch(function() { window._archiveIndex = {}; });
+
+                var sectors = [];
+                var sectorMap = {};
+                data.forEach(function(item) {
+                    if (item.sector && !sectorMap[item.sector]) {
+                        sectorMap[item.sector] = true;
+                        sectors.push({ id: item.sector.toLowerCase().replace(/[^a-z0-9]/g, '_'), name: item.sector });
+                    }
+                });
+
+                var hasURLHypothesis = urlConfig.initialState.hypotheses && Object.values(urlConfig.initialState.hypotheses).some(function(v) { return v; });
+                var hasURLConfidence = urlConfig.initialState.confidence && Object.values(urlConfig.initialState.confidence).some(function(v) { return v; });
+                var hasURLSector = urlConfig.initialState.sectors && Object.values(urlConfig.initialState.sectors).some(function(v) { return v; });
+
+                if (hasURLHypothesis || hasURLSector || hasURLConfidence) {
+                    try {
+                        sessionStorage.setItem('example-filters', JSON.stringify(urlConfig.initialState));
+                    } catch(e) {}
+                }
+
+                var SECTOR_PILLS = [
+                    { id: 'nnsa', name: 'Nuclear' },
+                    { id: 'treasury', name: 'Treasury' },
+                    { id: 'dhs_fema_cbp', name: 'DHS' },
+                    { id: 'dod', name: 'DoD' },
+                    { id: 'example-target', name: 'Example-Target' },
+                    { id: 'china', name: 'China' },
+                    { id: 'russia', name: 'Russia' },
+                    { id: 'example', name: 'Example-Agency' },
+                    { id: 'grok_ai', name: 'Grok/AI' },
+                    { id: 'opm', name: 'OPM' },
+                    { id: 'multiple', name: 'General' }
+                ];
+
+                filterBar = FilterBar.init('filter-container', {
+                    persistenceKey: 'example-filters',
+                    theme: 'light',
+                    showSearch: true,
+                    showHypothesis: true,
+                    showSector: true,
+                    showConfidence: true,
+                    sectors: SECTOR_PILLS,
+                    onFilterChange: function(state) {
+                        applyFilters(state);
+                    }
+                });
+
+                var state = filterBar.getState();
+                if (hasURLHypothesis || hasURLConfidence || hasURLSector || urlConfig.initialState.search) {
+                    state = {
+                        search: urlConfig.initialState.search || '',
+                        hypotheses: hasURLHypothesis ? Object.keys(urlConfig.initialState.hypotheses).filter(function(k) { return urlConfig.initialState.hypotheses[k]; }) : state.hypotheses,
+                        confidence: hasURLConfidence ? Object.keys(urlConfig.initialState.confidence).filter(function(k) { return urlConfig.initialState.confidence[k]; }) : state.confidence,
+                        sectors: hasURLSector ? Object.keys(urlConfig.initialState.sectors).filter(function(k) { return urlConfig.initialState.sectors[k]; }) : state.sectors
+                    };
+                }
+                applyFilters(state);
+
+                if (urlConfig.selectId) {
+                    setTimeout(function() {
+                        var itemEl = document.querySelector('.eb-item[data-id="' + urlConfig.selectId + '"]');
+                        if (itemEl) {
+                            selectEvidence(urlConfig.selectId, itemEl);
+                            itemEl.scrollIntoView({ block: 'center' });
+                        }
+                    }, 100);
+                }
+            });
+        }
+
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', init);
+        } else {
+            init();
+        }
+    })();
+    </script>
+</body>
+</html>

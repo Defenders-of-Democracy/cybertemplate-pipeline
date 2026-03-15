@@ -1,0 +1,65 @@
+name: Tag pipeline run
+# Manually tag a pipeline run from the GitHub UI without needing a local terminal.
+# Navigate to: Actions → Tag pipeline run → Run workflow
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: 'Run ID (e.g. RUN-006)'
+        required: true
+        type: string
+      commit_sha:
+        description: 'Commit SHA to tag (leave blank for HEAD)'
+        required: false
+        type: string
+        default: ''
+      message:
+        description: 'Tag message (optional)'
+        required: false
+        type: string
+        default: ''
+
+jobs:
+  tag:
+    name: Create run tag
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Validate run_id format
+        run: |
+          if ! echo "${{ github.event.inputs.run_id }}" | grep -qE '^RUN-[0-9]{3,}$'; then
+            echo "ERROR: run_id must match RUN-NNN format (e.g. RUN-006)"
+            exit 1
+          fi
+          echo "run_id=${{ github.event.inputs.run_id }}" >> $GITHUB_ENV
+
+      - name: Resolve target commit
+        run: |
+          SHA="${{ github.event.inputs.commit_sha }}"
+          if [ -z "$SHA" ]; then
+            SHA=$(git rev-parse HEAD)
+          else
+            SHA=$(git rev-parse "$SHA")
+          fi
+          echo "target_sha=$SHA" >> $GITHUB_ENV
+          echo "Target: $SHA"
+
+      - name: Create run tag
+        run: |
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git config user.name "github-actions[bot]"
+          MSG="${{ github.event.inputs.message }}"
+          [ -z "$MSG" ] && MSG="Pipeline ${{ github.event.inputs.run_id }} — tagged via GitHub Actions"
+          git tag "${{ github.event.inputs.run_id }}" "${{ env.target_sha }}" -m "$MSG" 2>&1 && \
+            echo "Tagged run/${{ github.event.inputs.run_id }} → ${{ env.target_sha }}" || \
+            git tag -f "run/${{ github.event.inputs.run_id }}" "${{ env.target_sha }}" -m "$MSG" && \
+            echo "Force-updated run/${{ github.event.inputs.run_id }} → ${{ env.target_sha }}"
+          git push origin "run/${{ github.event.inputs.run_id }}" --force
+          echo "Pushed tag run/${{ github.event.inputs.run_id }}"

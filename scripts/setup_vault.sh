@@ -1,0 +1,30 @@
+#!/bin/bash
+# Create CyberOps Obsidian vault structure
+VAULT="/mnt/d/0LOCAL/0-ObsidianTransferring/CyberOps"
+
+mkdir -p "$VAULT/.obsidian/plugins/blueprint"
+mkdir -p "$VAULT/00-Inbox"
+mkdir -p "$VAULT/01-Memories"
+mkdir -p "$VAULT/02-Skills"
+mkdir -p "$VAULT/03-Agents/logs"
+mkdir -p "$VAULT/04-Projects/cybertemplate"
+mkdir -p "$VAULT/10-Investigations"
+mkdir -p "$VAULT/20-Entities/IPs"
+mkdir -p "$VAULT/20-Entities/Domains"
+mkdir -p "$VAULT/20-Entities/ASNs"
+mkdir -p "$VAULT/20-Entities/Organizations"
+mkdir -p "$VAULT/20-Entities/People"
+mkdir -p "$VAULT/20-Entities/Threat-Actors"
+mkdir -p "$VAULT/20-Entities/Techniques"
+mkdir -p "$VAULT/20-Entities/Vulnerabilities"
+mkdir -p "$VAULT/30-Evidence"
+mkdir -p "$VAULT/40-Reports"
+mkdir -p "$VAULT/50-Assets/screenshots"
+mkdir -p "$VAULT/50-Assets/attachments"
+mkdir -p "$VAULT/70-Archive"
+mkdir -p "$VAULT/Blueprints"
+mkdir -p "$VAULT/Dashboards"
+mkdir -p "$VAULT/99-Meta"
+
+echo "Vault created at: $VAULT"
+find "$VAULT" -type d | sort

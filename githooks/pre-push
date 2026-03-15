@@ -1,0 +1,96 @@
+#!/bin/bash
+# pre-push — Rawdata attestation on push
+#
+# On push:
+#   1. If rawdata/ exists locally, spot-check 10 random files against manifest
+#   2. Record rawdata_manifest.json SHA-256 in push metadata
+#   3. Warn (don't block) if spot-check finds mismatches
+#   4. If rawdata/ doesn't exist (CI/collaborator), skip gracefully
+set -e
+
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+RAWDATA_DIR="$REPO_ROOT/rawdata"
+MANIFEST="$REPO_ROOT/forensic/rawdata_manifest.json"
+
+# Skip if no rawdata (collaborator or CI)
+if [ ! -d "$RAWDATA_DIR" ]; then
+  echo "[pre-push] No rawdata/ directory — skipping attestation (OK for collaborators)"
+  exit 0
+fi
+
+# Record manifest hash
+if [ -f "$MANIFEST" ]; then
+  MANIFEST_HASH=$(sha256sum "$MANIFEST" | cut -d' ' -f1)
+  echo "[pre-push] rawdata_manifest.json SHA-256: ${MANIFEST_HASH:0:16}..."
+else
+  echo "[pre-push] WARNING: No rawdata_manifest.json found"
+  exit 0
+fi
+
+# Spot-check 10 random files
+echo "[pre-push] Spot-checking 10 random rawdata files..."
+MISMATCHES=0
+
+if command -v python3 &>/dev/null; then
+  PYTHON=python3
+elif command -v python &>/dev/null; then
+  PYTHON=python
+else
+  echo "[pre-push] No Python found — skipping spot-check"
+  exit 0
+fi
+
+RESULT=$($PYTHON -c "
+import json, hashlib, os, random, sys
+
+manifest_path = '$MANIFEST'
+rawdata_dir = '$RAWDATA_DIR'
+
+try:
+    with open(manifest_path) as f:
+        manifest = json.load(f)
+except Exception as e:
+    print(f'Could not read manifest: {e}')
+    sys.exit(0)
+
+files = manifest.get('files', [])
+if not files:
+    print('No files in manifest to verify')
+    sys.exit(0)
+
+# Pick up to 10 random files
+sample = random.sample(files, min(10, len(files)))
+mismatches = 0
+checked = 0
+
+for entry in sample:
+    path = entry.get('path', '')
+    expected_hash = entry.get('sha256', '')
+    if not path or not expected_hash:
+        continue
+    full_path = os.path.join(rawdata_dir, path) if not os.path.isabs(path) else path
+    if not os.path.exists(full_path):
+        continue
+    checked += 1
+    h = hashlib.sha256()
+    with open(full_path, 'rb') as f:
+        for chunk in iter(lambda: f.read(65536), b''):
+            h.update(chunk)
+    if h.hexdigest() != expected_hash:
+        print(f'MISMATCH: {path}')
+        mismatches += 1
+
+print(f'Checked {checked} files, {mismatches} mismatches')
+sys.exit(0)
+" 2>&1) || true
+
+echo "[pre-push] $RESULT"
+
+if echo "$RESULT" | grep -q "MISMATCH"; then
+  echo "[pre-push] WARNING: Some rawdata files don't match manifest!"
+  echo "[pre-push] This is a warning only — push will continue."
+  echo "[pre-push] Run: python scripts/hash_guardian.py --verify for full check"
+fi
+
+# Always allow push (warning only, never block)
+exit 0

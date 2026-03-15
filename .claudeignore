@@ -1,0 +1,43 @@
+# Raw data (large, gitignored)
+rawdata/
+
+# Generated metadata
+evidence-meta/
+archives/
+attached_assets/
+
+# Build artifacts
+node_modules/
+__pycache__/
+*.pyc
+
+# Config
+.replit
+
+# Logs and secrets
+*.log
+.env
+.env.*
+
+# Lock files
+uv.lock
+
+# Large data files
+*.csv
+viz/network.json
+
+# Experimental / sample
+viz-playground/
+sample-data/
+
+# Archived audit artifacts (not needed in context)
+00-audit-archive/
+
+# Reports (PDFs, no context value)
+02-reports/
+
+# Plugin source (already installed globally)
+data-ingest-claude-plugin/
+
+# Example templates
+example-dot-claude/

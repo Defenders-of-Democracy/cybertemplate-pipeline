@@ -1,0 +1,10 @@
+{
+  "name": "cybertemplate-investigation",
+  "description": "Multi-agent data ingestion and analysis pipeline for federal cybersecurity / your investigation. Full AUDIT → EXTRACT → CLEAN → TRANSFORM → ANALYZE → ASSESS → CURATE pipeline with anti-p-hacking statistical rigor and forensic chain-of-custody.",
+  "version": "1.0.0",
+  "author": {
+    "name": "CyberTemplate Project"
+  },
+  "homepage": "https://github.com/goodoleusa/cybertemplate",
+  "keywords": ["investigation", "forensics", "osint", "statistics", "evidence", "network-security", "example", "chain-of-custody"]
+}

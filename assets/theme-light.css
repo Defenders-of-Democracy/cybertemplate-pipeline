@@ -1,0 +1,133 @@
+/*
+ * theme-light.css — White background, navy headers, gold accents
+ *
+ * Load AFTER theme.css to override:
+ *   <link rel="stylesheet" href="assets/theme.css">
+ *   <link rel="stylesheet" href="assets/theme-light.css">
+ *
+ * This is the public-facing theme. The original theme.css (cream bg, dark nav)
+ * remains as the working/dev theme.
+ */
+
+:root {
+  /* Background: clean white */
+  --color-cream: #ffffff;
+  --color-cream-dark: #f5f5f5;
+  --color-paper: #ffffff;
+  --color-surface: #ffffff;
+  --color-surface-alt: #fafafa;
+
+  /* Headers & primary: navy blue */
+  --color-navy: #1b365d;
+  --color-navy-dark: #0f2440;
+  --color-navy-light: #2c5282;
+
+  /* Accent: gold (more prominent in light theme) */
+  --color-accent: #b8860b;
+  --color-accent-hover: #9a7209;
+  --color-accent-light: #fef9e7;
+
+  /* Text: high contrast on white */
+  --color-text: #1a1a2e;
+  --color-text-secondary: #374151;
+  --color-text-muted: #6b7280;
+  --color-text-light: #9ca3af;
+
+  /* Borders: subtle on white */
+  --color-border: #e5e7eb;
+  --color-border-dark: #d1d5db;
+
+  /* Shadows: lighter for white bg */
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.04);
+  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.06);
+  --shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.08);
+  --shadow-xl: 0 16px 48px rgba(0, 0, 0, 0.10);
+
+  /* Chart palette: optimized for white bg */
+  --chart-blue: #1b365d;
+  --chart-gold: #b8860b;
+  --chart-crimson: #8b1a1a;
+  --chart-teal: #0d9488;
+  --chart-slate: #64748b;
+  --chart-grid: #f0f0f0;
+  --chart-axis: #9ca3af;
+}
+
+/* Body override */
+body {
+  background: #ffffff;
+  color: var(--color-text);
+}
+
+/* Nav/header: navy bg with white text */
+header, nav, .nav-bar, .site-header {
+  background: var(--color-navy) !important;
+  color: #ffffff !important;
+}
+
+header a, nav a, .nav-bar a, .site-header a {
+  color: #ffffff !important;
+}
+
+header a:hover, nav a:hover {
+  color: var(--color-gold-light) !important;
+}
+
+/* Cards: white with subtle border */
+.card, .evidence-card, .panel, .section-card {
+  background: #ffffff;
+  border: 1px solid var(--color-border);
+  box-shadow: var(--shadow-sm);
+}
+
+/* Gold accent on key elements */
+.badge-h1, .badge-h2, .badge-h3, .badge-h4, .badge-h5,
+.hypothesis-badge, .tier-badge {
+  border-color: var(--color-gold);
+}
+
+/* Tables: clean light borders */
+table {
+  border-collapse: collapse;
+}
+
+th {
+  background: var(--color-navy);
+  color: #ffffff;
+  font-weight: 600;
+}
+
+td {
+  border-bottom: 1px solid var(--color-border);
+}
+
+tr:hover td {
+  background: #fafafa;
+}
+
+/* Gold underline on section headers */
+h2::after, .section-title::after {
+  content: '';
+  display: block;
+  width: 60px;
+  height: 3px;
+  background: var(--color-gold);
+  margin-top: 8px;
+}
+
+/* Chart containers */
+.chart-container, .echarts-container {
+  background: #ffffff;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: var(--space-md);
+}
+
+/*
+ * ECharts theme integration
+ * Use these CSS vars in JS when configuring ECharts:
+ *
+ *   const style = getComputedStyle(document.documentElement);
+ *   const navy = style.getPropertyValue('--chart-blue').trim();
+ *   const gold = style.getPropertyValue('--chart-gold').trim();
+ */

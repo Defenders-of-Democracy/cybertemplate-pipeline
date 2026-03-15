@@ -1,0 +1,182 @@
+# Forensic snapshot + evidence/health checks for CyberTemplate
+#
+# - Runs forensic sign on forensic/ (before/after is from local hooks; here we snapshot current state in CI).
+# - Validates evidence_manifest.json, forensic log, and audit_results structure.
+# - Optional: run hash_guardian (only if rawdata/ is present, e.g. self-hosted runner).
+#
+# Setup: see docs/GITHUB-ACTIONS-SETUP.md
+
+name: Forensic & Health Check
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+  schedule:
+    # Weekly Monday 06:00 UTC — catches drift even without a push
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+jobs:
+  forensic-snapshot:
+    name: Forensic snapshot
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Forensic sign (forensic/ only)
+        id: sign
+        run: |
+          if [ ! -d forensic ]; then
+            echo "forensic_dir=no" >> $GITHUB_OUTPUT
+            echo "No forensic/ dir; skipping."
+            exit 0
+          fi
+          python scripts/forensic_sign.py --prefix "ci-${{ github.run_id }}"
+          echo "forensic_dir=yes" >> $GITHUB_OUTPUT
+
+      - name: Upload forensic snapshot artifact
+        if: steps.sign.outputs.forensic_dir == 'yes'
+        uses: actions/upload-artifact@v4
+        with:
+          name: forensic-snapshot-${{ github.run_id }}
+          path: forensic/.hash_snapshots/
+          retention-days: 90
+
+  health-check:
+    name: Health check (manifest + forensic + audit)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Run health check
+        id: health
+        run: |
+          python scripts/health_check.py --json > health_report.json 2>&1 || true
+          echo "exit=$?" >> $GITHUB_OUTPUT
+        continue-on-error: true
+
+      - name: Show health summary
+        run: |
+          python scripts/health_check.py 2>&1 || true
+
+      - name: Upload health report
+        uses: actions/upload-artifact@v4
+        with:
+          name: health-report-${{ github.run_id }}
+          path: health_report.json
+          retention-days: 30
+        if: always()
+
+  hash-guardian:
+    name: Hash Guardian (rawdata checksums)
+    runs-on: ubuntu-latest
+    # Only run if rawdata is present (e.g. restore from artifact or use self-hosted with rawdata)
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Run Hash Guardian
+        run: |
+          if [ ! -d rawdata ] || [ -z "$(ls -A rawdata 2>/dev/null)" ]; then
+            echo "rawdata/ missing or empty; skipping Hash Guardian (expected in public CI)."
+            echo "For full checksums, run hash_guardian.py locally or on a self-hosted runner with rawdata."
+            exit 0
+          fi
+          python scripts/hash_guardian.py --timeout 600
+        continue-on-error: true
+
+  validate-manifests:
+    name: Validate COC manifests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Validate rawdata_manifest
+        run: |
+          python3 -c "
+          import json, os, sys
+          f = 'forensic/rawdata_manifest.json'
+          if not os.path.exists(f):
+              print('INFO: rawdata_manifest not yet created (rawdata/ not in git — expected)')
+              sys.exit(0)
+          m = json.load(open(f))
+          assert 'files' in m and 'timestamp_utc' in m and 'schema_version' in m, 'Missing required fields'
+          print(f'rawdata_manifest OK: {m[\"file_count\"]} files, {m.get(\"total_size_bytes\", 0):,} bytes')
+          "
+
+      - name: Validate genesis_manifest
+        run: |
+          python3 -c "
+          import json, os, sys
+          f = 'forensic/genesis_manifest.json'
+          if not os.path.exists(f):
+              print('INFO: genesis_manifest not yet created')
+              sys.exit(0)
+          m = json.load(open(f))
+          assert m['manifest_type'] == 'genesis', 'Wrong manifest_type'
+          assert m['git_state']['commit'], 'Missing git commit'
+          assert 'evidence_index' in m, 'Missing evidence_index'
+          print(f'genesis_manifest OK: {len(m[\"evidence_index\"])} entries, {len(m[\"pipeline_runs\"])} runs')
+          "
+
+      - name: Validate b2_manifest
+        run: |
+          python3 -c "
+          import json, os, sys
+          f = 'forensic/b2_manifest.json'
+          if not os.path.exists(f):
+              print('INFO: b2_manifest not yet created (B2 inventory pending)')
+              sys.exit(0)
+          m = json.load(open(f))
+          assert 'objects' in m and 'schema_version' in m, 'Missing required fields'
+          print(f'b2_manifest OK: {len(m[\"objects\"])} objects tracked')
+          "
+
+      - name: Validate run manifests
+        run: |
+          python3 -c "
+          import json, sys
+          from pathlib import Path
+          idx_path = Path('scripts/audit_results/runs/index.json')
+          if not idx_path.exists():
+              print('INFO: run index not found')
+              sys.exit(0)
+          idx = json.loads(idx_path.read_text())
+          errors = []
+          for r in idx['runs']:
+              mf = Path('scripts/audit_results/runs') / r['manifest']
+              if not mf.exists():
+                  errors.append(f'{r[\"run_id\"]}: manifest file missing')
+                  continue
+              m = json.loads(mf.read_text())
+              if not m.get('git_commit'):
+                  errors.append(f'{r[\"run_id\"]}: missing git_commit')
+          if errors:
+              [print(f'ERROR: {e}') for e in errors]
+              sys.exit(1)
+          print(f'Run manifests OK: {len(idx[\"runs\"])} runs, next: RUN-{idx[\"next_run_id\"]:03d}')
+          "

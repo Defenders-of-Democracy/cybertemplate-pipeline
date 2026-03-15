@@ -1,0 +1,25 @@
+
+Problem: Windows memory heap does not play well with Claude.
+Solution: Run Claude CLI in WSL 
+
+I also just want .claude folder on my external hard drive where I work a lot, so I create a symlink in D (external) to the canonical .claude in C
+
+
+ Flip it — delete D: and junction it to C:. Run as Admin in PowerShell:
+
+  # Force-delete D:\0local\.claude (the .git pack files need takeown first)
+  takeown /f "D:\0local\.claude" /r /d y
+  icacls "D:\0local\.claude" /grant administrators:F /t
+  Remove-Item -Recurse -Force "D:\0local\.claude"
+
+  # Junction D: → C: (canonical)
+  cmd /c mklink /J "D:\0local\.claude" "C:\Users\amand\.claude"
+
+  Then for WSL, in Ubuntu:
+  # If not already done:
+  ln -sf /mnt/c/Users/amand/.claude ~/.claude
+
+  All three paths (C:\Users\amand\.claude, D:\0local\.claude, /home/amand/.claude in WSL) point to the same real
+  directory on C:.
+
+  [ctx ~50K | cache MISS ✗ | turn 10 | est ~$0.02]

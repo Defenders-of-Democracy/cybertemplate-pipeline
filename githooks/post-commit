@@ -1,0 +1,6 @@
+#!/bin/sh
+# Capture "after commit" state — compare with before-commit to see what the commit changed.
+# Once pushed, the commit is viewable on GitHub.
+set -e
+cd "$(git rev-parse --show-toplevel)"
+exec python3 scripts/forensic_sign.py --prefix after-commit

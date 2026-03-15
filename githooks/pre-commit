@@ -1,0 +1,6 @@
+#!/bin/sh
+# Capture "before commit" state so it can be compared to "after commit".
+# Run from repo root. Skip with: git commit --no-verify
+set -e
+cd "$(git rev-parse --show-toplevel)"
+exec python3 scripts/forensic_sign.py --prefix before-commit

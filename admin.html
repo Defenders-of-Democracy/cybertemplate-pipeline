@@ -1,0 +1,890 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Admin Portal — Your Investigation</title>
+  <link rel="stylesheet" href="assets/theme.css">
+  <link rel="stylesheet" href="assets/responsive.css">
+  <style>
+    .admin-layout { display: grid; grid-template-columns: 260px 1fr; gap: var(--space-lg); min-height: calc(100vh - 160px); }
+    .admin-sidebar {
+      background: var(--color-surface); border-right: 1px solid var(--color-border);
+      padding: var(--space-lg); position: sticky; top: 60px; height: fit-content; max-height: calc(100vh - 80px);
+      overflow-y: auto; border-radius: var(--radius-lg);
+    }
+    .admin-sidebar__title { font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; color: var(--color-text-muted); margin-bottom: var(--space-md); }
+    .admin-sidebar__link {
+      display: block; padding: 10px 14px; border-radius: var(--radius-md); font-size: 0.9375rem; font-weight: 500;
+      color: var(--color-text-secondary); text-decoration: none; margin-bottom: 2px; transition: all var(--transition-fast);
+    }
+    .admin-sidebar__link:hover { background: var(--color-surface-alt); color: var(--color-text); }
+    .admin-sidebar__link.active { background: rgba(27,54,93,0.06); color: var(--color-navy); font-weight: 600; }
+    .admin-sidebar__divider { height: 1px; background: var(--color-border); margin: 12px 0; }
+    .admin-main { padding: var(--space-lg) 0; }
+    .admin-panel { display: none; }
+    .admin-panel.active { display: block; }
+    .file-list { list-style: none; padding: 0; margin: 0; }
+    .file-list__item {
+      display: flex; align-items: center; gap: var(--space-md); padding: var(--space-md); border-bottom: 1px solid var(--color-border);
+      font-size: 0.875rem;
+    }
+    .file-list__item:last-child { border-bottom: none; }
+    .file-list__name { flex: 1; font-weight: 500; color: var(--color-text); }
+    .file-list__size { color: var(--color-text-muted); font-family: var(--font-mono); font-size: 0.8125rem; }
+    .ingest-log { background: var(--color-navy-dark); color: #a0d911; font-family: var(--font-mono); font-size: 0.8125rem; padding: var(--space-md); border-radius: var(--radius-md); max-height: 200px; overflow-y: auto; white-space: pre-wrap; }
+    .hash-display { font-family: var(--font-mono); font-size: 0.75rem; color: var(--color-text-muted); word-break: break-all; background: var(--color-surface-alt); padding: 8px 12px; border-radius: var(--radius-sm); margin-top: var(--space-xs); }
+    .evidence-table { width: 100%; }
+    .evidence-table th { position: sticky; top: 0; background: var(--color-surface); z-index: 2; }
+    .status-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 6px; }
+    .status-dot--ok { background: var(--color-success); }
+    .status-dot--warn { background: var(--color-warning); }
+    .grid--3 { display: grid; grid-template-columns: repeat(3, 1fr); }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 100px; font-size: 0.75rem; font-weight: 600; }
+    .badge--crimson { background: var(--color-crimson-bg); color: var(--color-crimson); }
+    .badge--gold { background: var(--color-gold-bg); color: var(--color-gold); }
+    .badge--success { background: var(--color-success-bg); color: var(--color-success); }
+    .badge--navy { background: rgba(27,54,93,0.08); color: var(--color-navy); }
+    .col-picker { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0; }
+    .col-chip {
+      display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border-radius: 100px;
+      font-size: 0.75rem; font-weight: 600; cursor: pointer; border: 1.5px solid var(--color-border);
+      background: var(--color-surface); color: var(--color-text-secondary); transition: all 0.15s;
+      user-select: none;
+    }
+    .col-chip.selected { background: var(--color-navy); color: #fff; border-color: var(--color-navy); }
+    .col-chip.default { border-color: var(--color-navy); }
+    .prov-card {
+      border: 1px solid var(--color-border); border-radius: var(--radius-md); padding: 16px;
+      margin-bottom: 12px; background: var(--color-surface);
+    }
+    .prov-card__header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+    .prov-card__title { font-weight: 700; font-size: 0.9375rem; }
+    .prov-card__hash { font-family: var(--font-mono); font-size: 0.6875rem; color: var(--color-text-muted); word-break: break-all; }
+    .prov-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; font-size: 0.8125rem; }
+    .prov-label { font-weight: 600; color: var(--color-text-muted); font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; }
+    .cl-item {
+      display: flex; align-items: center; gap: 8px; padding: 8px 12px; border: 1px solid var(--color-border);
+      border-radius: var(--radius-sm); margin-bottom: 4px; font-size: 0.875rem; background: var(--color-surface);
+    }
+    .cl-item.selected { border-color: var(--color-navy); background: rgba(27,54,93,0.04); }
+    .cl-item__check { width: 16px; height: 16px; }
+    .cl-item__title { flex: 1; }
+    .cl-item__badges { display: flex; gap: 4px; }
+    .cl-list-card {
+      border: 1px solid var(--color-border); border-radius: var(--radius-md); padding: 16px;
+      margin-bottom: 12px; background: var(--color-surface);
+    }
+    .cl-list-card.featured { border-left: 4px solid var(--color-crimson); }
+    .cl-actions { display: flex; gap: 6px; margin-top: 8px; }
+    /* Tier colors */
+    .tier-select { font-size: 0.75rem; padding: 2px 6px; border-radius: var(--radius-sm); border: 1px solid var(--color-border); background: var(--color-surface); cursor: pointer; font-weight: 600; }
+    .tier-select--T1 { color: var(--color-critical); border-color: var(--color-critical); }
+    .tier-select--T2 { color: var(--color-gold); border-color: var(--color-gold); }
+    .tier-select--T3 { color: var(--color-navy-light); border-color: rgba(27,54,93,0.3); }
+    .tier-select--T4 { color: var(--color-text-muted); border-color: var(--color-border); }
+    /* Batch action bar */
+    .batch-bar {
+      display: flex; align-items: center; gap: var(--space-md); padding: var(--space-sm) var(--space-md);
+      background: var(--color-surface-alt); border: 1px solid var(--color-border); border-radius: var(--radius-md);
+      margin-bottom: var(--space-md); font-size: 0.875rem;
+    }
+    .batch-bar__count { font-weight: 600; color: var(--color-navy); min-width: 80px; }
+    /* Bookmark panel */
+    .rd-tabs { display: flex; gap: 0; border-bottom: 2px solid var(--color-border); margin-bottom: var(--space-lg); }
+    .rd-tab {
+      padding: 10px 20px; font-size: 0.875rem; font-weight: 600; color: var(--color-text-muted);
+      cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -2px; transition: all var(--transition-fast);
+      background: none; border-top: none; border-left: none; border-right: none;
+    }
+    .rd-tab:hover { color: var(--color-text); }
+    .rd-tab.active { color: var(--color-navy); border-bottom-color: var(--color-navy); }
+    .rd-card {
+      border: 1px solid var(--color-border); border-radius: var(--radius-md); padding: 16px;
+      margin-bottom: 12px; background: var(--color-surface); display: flex; gap: var(--space-md);
+    }
+    .rd-card__body { flex: 1; }
+    .rd-card__title { font-weight: 700; font-size: 0.9375rem; margin-bottom: 4px; }
+    .rd-card__meta { font-size: 0.75rem; color: var(--color-text-muted); margin-bottom: 8px; }
+    .rd-card__actions { display: flex; gap: 6px; align-items: flex-start; flex-wrap: wrap; }
+    .rd-hyp-btn {
+      display: inline-block; padding: 2px 8px; border-radius: 100px; font-size: 0.6875rem;
+      font-weight: 700; cursor: pointer; border: 1.5px solid var(--color-border);
+      background: var(--color-surface); color: var(--color-text-muted); transition: all 0.15s; user-select: none;
+    }
+    .rd-hyp-btn.active { background: var(--color-navy); color: #fff; border-color: var(--color-navy); }
+    .rd-notes { font-size: 0.8125rem; border: 1px solid var(--color-border); border-radius: var(--radius-sm); padding: 4px 8px; width: 100%; margin-top: 6px; resize: vertical; min-height: 28px; font-family: var(--font-sans); }
+    .rd-xref { padding: var(--space-md); background: var(--color-surface-alt); border: 1px solid var(--color-border); border-radius: var(--radius-md); font-size: 0.8125rem; }
+    .rd-xref__title { font-weight: 700; font-size: 0.875rem; margin-bottom: var(--space-sm); color: var(--color-navy); }
+    .rd-xref__item { padding: 4px 0; border-bottom: 1px solid var(--color-border); }
+    .rd-xref__item:last-child { border-bottom: none; }
+    @media (max-width: 900px) {
+      .admin-layout { grid-template-columns: 1fr; }
+      .admin-sidebar { position: static; max-height: none; }
+    }
+  </style>
+</head>
+<body>
+  <nav class="site-nav" aria-label="Site navigation">
+    <div class="site-nav__inner">
+      <a href="index.html" class="site-nav__brand">Your Investigation</a>
+      <button class="site-nav__mobile-toggle" aria-label="Menu" id="nav-toggle">&#9776;</button>
+      <ul class="site-nav__links" id="nav-links">
+        <li><a href="index.html">Report</a></li>
+        <li><a href="executive.html">Executive</a></li>
+        <li><a href="knowledge-graph.html">Analysis Map</a></li>
+        <li><a href="evidence-browser.html">Evidence</a></li>
+        <li><a href="timelines.html">Timelines</a></li>
+        <li><a href="report.html">Technical</a></li>
+        <li><a href="methods.html">Methods</a></li>
+        <li><a href="admin.html" class="active">Admin</a></li>
+      </ul>
+    </div>
+  </nav>
+  <div class="classification-banner" style="display:flex;align-items:center;justify-content:space-between;">
+    <span>Admin Portal &mdash; Restricted Access</span>
+    <a href="/auth/logout" style="font-size:0.8rem;color:inherit;opacity:0.75;text-decoration:none;border:1px solid rgba(255,255,255,0.4);padding:3px 10px;border-radius:4px;">Sign out</a>
+  </div>
+
+  <div class="container" style="padding-top: var(--space-lg);">
+    <div class="admin-layout">
+      <aside class="admin-sidebar">
+        <div class="admin-sidebar__title">Overview</div>
+        <a href="#" class="admin-sidebar__link active" data-panel="dashboard">Dashboard</a>
+        <div class="admin-sidebar__divider"></div>
+        <div class="admin-sidebar__title">Evidence</div>
+        <a href="#" class="admin-sidebar__link" data-panel="upload">Upload Evidence</a>
+        <a href="#" class="admin-sidebar__link" data-panel="manage">Manage Evidence</a>
+        <a href="#" class="admin-sidebar__link" data-panel="health">Evidence Health</a>
+        <a href="#" class="admin-sidebar__link" data-panel="bookmark">Bookmark Archives</a>
+        <div class="admin-sidebar__divider"></div>
+        <div class="admin-sidebar__title">Curation</div>
+        <a href="#" class="admin-sidebar__link" data-panel="curated">Curated Lists</a>
+        <a href="#" class="admin-sidebar__link" data-panel="timeline">Timeline Editor</a>
+        <div class="admin-sidebar__divider"></div>
+        <div class="admin-sidebar__title">Data</div>
+        <a href="#" class="admin-sidebar__link" data-panel="pipeline">Data Pipeline</a>
+        <a href="#" class="admin-sidebar__link" data-panel="normalizer">Data Normalizer</a>
+        <a href="#" class="admin-sidebar__link" data-panel="provenance">Data Provenance</a>
+        <a href="#" class="admin-sidebar__link" data-panel="ingest">Ingest CSV/JSON</a>
+        <div class="admin-sidebar__divider"></div>
+        <div class="admin-sidebar__title">Dashboards</div>
+        <a href="#" class="admin-sidebar__link" data-panel="dashboards">Dashboard Pages</a>
+        <a href="#" class="admin-sidebar__link" data-panel="extractions">Sprint Extractions</a>
+        <a href="#" class="admin-sidebar__link" data-panel="scratchpad">Agent Scratchpad</a>
+        <div class="admin-sidebar__divider"></div>
+        <div class="admin-sidebar__title">System</div>
+        <a href="#" class="admin-sidebar__link" data-panel="settings">Site Settings</a>
+        <a href="#" class="admin-sidebar__link" data-panel="build">Build &amp; Publish</a>
+      </aside>
+
+      <div class="admin-main">
+
+        <div class="admin-panel active" id="panel-dashboard">
+          <h2 style="margin-bottom: var(--space-xs);">Investigation Dashboard</h2>
+          <p style="margin-bottom: var(--space-lg); color: var(--color-text-secondary);">
+            Overview of the evidence corpus, data integrity, and publication status.
+          </p>
+
+          <div class="grid grid--3" style="gap: var(--space-md); margin-bottom: var(--space-xl);" id="dash-stats"></div>
+
+          <div class="card" style="margin-bottom: var(--space-lg);">
+            <h3 style="margin-bottom: var(--space-md);">Guided Workflow</h3>
+            <div id="dash-workflow" style="display:grid;grid-template-columns:repeat(4,1fr);gap:var(--space-md);">
+              <div class="card" style="text-align:center;border-left:3px solid var(--color-navy);cursor:pointer" data-goto="upload">
+                <div style="font-size:1.5rem;margin-bottom:4px">1</div>
+                <div style="font-weight:700;font-size:0.875rem">Upload &amp; Categorize</div>
+                <div style="font-size:0.75rem;color:var(--color-text-muted);margin-top:4px">Add evidence files, tag with hypothesis &amp; sector</div>
+              </div>
+              <div class="card" style="text-align:center;border-left:3px solid var(--color-gold);cursor:pointer" data-goto="curated">
+                <div style="font-size:1.5rem;margin-bottom:4px">2</div>
+                <div style="font-weight:700;font-size:0.875rem">Curate &amp; Organize</div>
+                <div style="font-size:0.75rem;color:var(--color-text-muted);margin-top:4px">Build curated lists, bind to report chapters</div>
+              </div>
+              <div class="card" style="text-align:center;border-left:3px solid var(--color-crimson);cursor:pointer" data-goto="normalizer">
+                <div style="font-size:1.5rem;margin-bottom:4px">3</div>
+                <div style="font-weight:700;font-size:0.875rem">Data &amp; Visualize</div>
+                <div style="font-size:0.75rem;color:var(--color-text-muted);margin-top:4px">Normalize CSV data, configure timelines &amp; charts</div>
+              </div>
+              <div class="card" style="text-align:center;border-left:3px solid var(--color-success);cursor:pointer" data-goto="build">
+                <div style="font-size:1.5rem;margin-bottom:4px">4</div>
+                <div style="font-weight:700;font-size:0.875rem">Build &amp; Publish</div>
+                <div style="font-size:0.75rem;color:var(--color-text-muted);margin-top:4px">Rebuild manifest, verify integrity, deploy</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid grid--2" style="gap: var(--space-lg);">
+            <div class="card">
+              <h4 style="margin-bottom: var(--space-md);">Sector Distribution</h4>
+              <div id="dash-sectors"></div>
+            </div>
+            <div class="card">
+              <h4 style="margin-bottom: var(--space-md);">Hypothesis Coverage</h4>
+              <div id="dash-hypotheses"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="admin-panel" id="panel-upload">
+          <h2 style="margin-bottom: var(--space-lg);">Upload New Evidence</h2>
+          <form id="evidence-form">
+            <div class="upload-zone" id="upload-zone">
+              <div class="upload-zone__icon">&#128196;</div>
+              <div class="upload-zone__text">Drag & drop files here, or click to browse</div>
+              <div class="upload-zone__hint">Supports HTML, PDF, CSV, JSON, images</div>
+              <input type="file" id="file-input" multiple style="display:none" accept=".html,.htm,.pdf,.csv,.json,.png,.jpg,.jpeg,.gif,.webp">
+            </div>
+            <ul class="file-list" id="file-list" style="margin-top: var(--space-md);"></ul>
+
+            <hr class="divider">
+            <h3 style="margin-bottom: var(--space-md);">Metadata</h3>
+            <div class="grid grid--2" style="gap: var(--space-md);">
+              <div class="form-group">
+                <label class="form-label">Title</label>
+                <input type="text" class="form-input" id="ev-title" placeholder="Evidence title">
+              </div>
+              <div class="form-group">
+                <label class="form-label">Source URL</label>
+                <input type="url" class="form-input" id="ev-url" placeholder="https://...">
+              </div>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Summary</label>
+              <textarea class="form-textarea" id="ev-summary" placeholder="Brief description of this evidence..."></textarea>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Hypothesis Badges</label>
+              <div class="form-checkbox-group">
+                <label class="form-checkbox-label"><input type="checkbox" name="hyp" value="H1"><span>H1: Hypothesis One</span></label>
+                <label class="form-checkbox-label"><input type="checkbox" name="hyp" value="H2"><span>H2: Hypothesis Two</span></label>
+                <label class="form-checkbox-label"><input type="checkbox" name="hyp" value="H3"><span>H3: Hypothesis Three</span></label>
+                <label class="form-checkbox-label"><input type="checkbox" name="hyp" value="H4"><span>H4: Hypothesis Four</span></label>
+                <label class="form-checkbox-label"><input type="checkbox" name="hyp" value="H5"><span>H5: Hypothesis Five</span></label>
+              </div>
+            </div>
+            <div class="grid grid--2" style="gap: var(--space-md);">
+              <div class="form-group">
+                <label class="form-label">Sector</label>
+                <select class="form-select" id="ev-sector">
+                  <option value="">Select sector...</option>
+                  <option value="dhs_fema_cbp">DHS/FEMA/CBP</option>
+                  <option value="nnsa">NNSA</option>
+                  <option value="treasury">Treasury</option>
+                  <option value="dod">DoD</option>
+                  <option value="nlrb">NLRB</option>
+                  <option value="ssa">SSA</option>
+                  <option value="gsa">GSA</option>
+                  <option value="doe">DOE</option>
+                  <option value="example-target">Example-Target/Infra</option>
+                  <option value="china">China</option>
+                  <option value="russia">Russia</option>
+                  <option value="example">Example-Agency</option>
+                  <option value="opm">OPM</option>
+                  <option value="multiple">Multiple</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label class="form-label">Confidence Level</label>
+                <select class="form-select" id="ev-confidence">
+                  <option value="medium">Medium</option>
+                  <option value="high">High</option>
+                  <option value="low">Low</option>
+                </select>
+              </div>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Tags (comma-separated)</label>
+              <input type="text" class="form-input" id="ev-tags" placeholder="shodan, china, bgp, infrastructure">
+            </div>
+
+            <hr class="divider">
+            <h3 style="margin-bottom: var(--space-xs);">Chain of Custody &amp; Integrity</h3>
+            <p style="font-size:0.8125rem;color:var(--color-text-muted);margin-bottom:var(--space-md);">Optional but encouraged. Items without verification can still be browsed but will appear in the Evidence Health dashboard.</p>
+            <div class="grid grid--2" style="gap: var(--space-md);">
+              <div class="form-group">
+                <label class="form-label">Author / Collector</label>
+                <input type="text" class="form-input" id="ev-author" placeholder="Name of person who collected this">
+              </div>
+              <div class="form-group">
+                <label class="form-label">Collection Date</label>
+                <input type="date" class="form-input" id="ev-date">
+              </div>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Original Source</label>
+              <input type="text" class="form-input" id="ev-source" placeholder="e.g., Shodan export, Censys search, FOIA document">
+            </div>
+            <div class="form-group">
+              <label class="form-label">SHA-256 Hash <span style="font-weight: 400; color: var(--color-text-muted);">(auto-computed for uploaded files)</span></label>
+              <div class="hash-display" id="ev-hash">Upload a file to compute hash...</div>
+            </div>
+
+            <div style="display: flex; gap: var(--space-md); margin-top: var(--space-lg);">
+              <button type="submit" class="btn btn--primary btn--lg">Save Evidence</button>
+              <button type="button" class="btn btn--secondary" id="btn-clear-form">Clear Form</button>
+            </div>
+          </form>
+          <div id="save-status" style="margin-top: var(--space-md);"></div>
+        </div>
+
+        <div class="admin-panel" id="panel-manage">
+          <h2 style="margin-bottom: var(--space-lg);">Manage Evidence</h2>
+          <div style="margin-bottom: var(--space-md);">
+            <input type="search" class="form-input" id="manage-search" placeholder="Search evidence..." style="max-width: 400px;">
+          </div>
+          <div class="batch-bar" id="manage-batch-bar" style="display: none;">
+            <span class="batch-bar__count" id="manage-batch-count">0 selected</span>
+            <label style="font-weight:600;color:var(--color-text-secondary);">Set Tier:</label>
+            <select class="form-select" id="manage-batch-tier" style="max-width:180px;font-size:0.8125rem;">
+              <option value="">Choose tier...</option>
+              <option value="T1">T1 Smoking Gun</option>
+              <option value="T2">T2 Strong</option>
+              <option value="T3">T3 Contextual</option>
+              <option value="T4">T4 Raw</option>
+            </select>
+            <button class="btn btn--sm btn--primary" id="manage-batch-apply">Apply</button>
+            <button class="btn btn--sm btn--secondary" id="manage-batch-clear">Clear Selection</button>
+          </div>
+          <div class="table-wrapper" style="max-height: 600px; overflow-y: auto;">
+            <table class="evidence-table">
+              <thead>
+                <tr>
+                  <th style="width:30px;"><input type="checkbox" id="manage-select-all" title="Select all"></th>
+                  <th>ID</th>
+                  <th>Title</th>
+                  <th>Hypotheses</th>
+                  <th>Sector</th>
+                  <th>Confidence</th>
+                  <th>Tier</th>
+                  <th>Integrity</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="manage-tbody"></tbody>
+            </table>
+          </div>
+          <div id="manage-count" style="margin-top: var(--space-md); font-size: 0.875rem; color: var(--color-text-muted);"></div>
+        </div>
+
+        <div class="admin-panel" id="panel-health">
+          <h2 style="margin-bottom: var(--space-md);">Evidence Health Dashboard</h2>
+          <p style="margin-bottom: var(--space-lg); color: var(--color-text-secondary);">
+            Items below are missing metadata, local archives, or integrity verification.
+          </p>
+          <div class="grid grid--3" style="gap: var(--space-md); margin-bottom: var(--space-xl);" id="health-summary"></div>
+          <div style="margin-bottom: var(--space-md); display: flex; gap: var(--space-md); align-items: center; flex-wrap: wrap;">
+            <select class="form-select" id="health-filter" style="max-width: 260px;">
+              <option value="all">All Issues</option>
+              <option value="no-archive">Missing Local Archive</option>
+              <option value="no-hash">No SHA-256 Hash</option>
+              <option value="no-author">No Author / Collector</option>
+              <option value="no-date">No Collection Date</option>
+              <option value="no-summary">No Summary</option>
+              <option value="no-hypothesis">No Hypothesis Assigned</option>
+            </select>
+            <span id="health-count" style="font-size: 0.875rem; color: var(--color-text-muted);"></span>
+          </div>
+          <div class="table-wrapper" style="max-height: 550px; overflow-y: auto;">
+            <table class="evidence-table">
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Title</th>
+                  <th>Issues</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="health-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="admin-panel" id="panel-bookmark">
+          <h2 style="margin-bottom: var(--space-xs);">Bookmark Archives</h2>
+          <p style="margin-bottom: var(--space-lg); color: var(--color-text-secondary);">
+            Browse saved Bookmark bookmarks, spreadsheet evidence, and cross-reference against the evidence manifest.
+          </p>
+
+          <div class="rd-tabs" id="rd-tabs">
+            <button class="rd-tab active" data-rd-tab="bookmark">Bookmark Archives</button>
+            <button class="rd-tab" data-rd-tab="spreadsheets">Spreadsheets</button>
+            <button class="rd-tab" data-rd-tab="all">All</button>
+          </div>
+
+          <div style="margin-bottom: var(--space-md); display: flex; gap: var(--space-md); align-items: center; flex-wrap: wrap;">
+            <input type="search" class="form-input" id="rd-search" placeholder="Search archives..." style="max-width: 400px; flex: 1;">
+            <span id="rd-count" style="font-size: 0.875rem; color: var(--color-text-muted);"></span>
+          </div>
+
+          <div style="display: grid; grid-template-columns: 1fr 300px; gap: var(--space-lg);" id="rd-layout">
+            <div id="rd-card-list"></div>
+            <div id="rd-xref-sidebar" class="rd-xref" style="display: none; align-self: start; position: sticky; top: 80px;">
+              <div class="rd-xref__title">Related Spreadsheet Rows</div>
+              <div id="rd-xref-content"><p style="color:var(--color-text-muted);font-size:0.8125rem;">Select an item to view cross-references.</p></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="admin-panel" id="panel-curated">
+          <h2 style="margin-bottom: var(--space-xs);">Curated Lists</h2>
+          <p style="margin-bottom: var(--space-lg); color: var(--color-text-secondary);">
+            Create named evidence lists and bind them to hypothesis chapters. Featured lists appear as primary evidence callouts in the report.
+          </p>
+
+          <div class="card" style="margin-bottom: var(--space-xl);">
+            <h3 style="margin-bottom: var(--space-md);">Create / Edit List</h3>
+            <div class="grid grid--2" style="gap: var(--space-md);">
+              <div class="form-group">
+                <label class="form-label">List Name</label>
+                <input type="text" class="form-input" id="cl-name" placeholder="e.g., Treasury Cert Chain Evidence">
+              </div>
+              <div class="form-group">
+                <label class="form-label">Bind to Hypothesis</label>
+                <select class="form-select" id="cl-hypothesis">
+                  <option value="">No binding (standalone)</option>
+                  <option value="H1">H1: Hypothesis One</option>
+                  <option value="H2">H2: Hypothesis Two</option>
+                  <option value="H3">H3: Hypothesis Three</option>
+                  <option value="H4">H4: Hypothesis Four</option>
+                  <option value="H5">H5: Hypothesis Five</option>
+                </select>
+              </div>
+            </div>
+            <div class="grid grid--2" style="gap: var(--space-md);">
+              <div class="form-group">
+                <label class="form-label">Sector</label>
+                <select class="form-select" id="cl-sector">
+                  <option value="">Any sector</option>
+                  <option value="dhs_fema_cbp">DHS/FEMA/CBP</option>
+                  <option value="nnsa">NNSA</option>
+                  <option value="treasury">Treasury</option>
+                  <option value="dod">DoD</option>
+                  <option value="example-target">Example-Target/Infra</option>
+                  <option value="china">China</option>
+                  <option value="russia">Russia</option>
+                  <option value="example">Example-Agency</option>
+                  <option value="opm">OPM</option>
+                  <option value="multiple">Multiple</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label class="form-label">Chapter Position</label>
+                <select class="form-select" id="cl-position">
+                  <option value="callout">Featured Callout (top of chapter)</option>
+                  <option value="sidebar">Sidebar Evidence Panel</option>
+                  <option value="inline">Inline Evidence Block</option>
+                  <option value="appendix">Appendix Reference</option>
+                </select>
+              </div>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Description</label>
+              <textarea class="form-textarea" id="cl-description" placeholder="Describe what this curated list demonstrates..." style="min-height: 60px;"></textarea>
+            </div>
+            <div class="form-group">
+              <label class="form-checkbox-label" style="font-weight: 600;">
+                <input type="checkbox" id="cl-featured">
+                <span>Featured / Primary Evidence (highlighted in report chapters)</span>
+              </label>
+            </div>
+
+            <hr class="divider">
+            <h4 style="margin-bottom: var(--space-sm);">Select Evidence Items</h4>
+            <div style="margin-bottom: var(--space-md); display: flex; gap: var(--space-md); align-items: center; flex-wrap: wrap;">
+              <input type="search" class="form-input" id="cl-search" placeholder="Search evidence..." style="max-width: 300px; flex: 1;">
+              <select class="form-select" id="cl-filter-hyp" style="max-width: 180px;">
+                <option value="">All hypotheses</option>
+                <option value="H1">H1</option><option value="H2">H2</option>
+                <option value="H3">H3</option><option value="H4">H4</option><option value="H5">H5</option>
+              </select>
+              <span id="cl-selected-count" style="font-size: 0.875rem; font-weight: 600; color: var(--color-navy);">0 selected</span>
+            </div>
+            <div id="cl-items-list" style="max-height: 400px; overflow-y: auto; border: 1px solid var(--color-border); border-radius: var(--radius-md); padding: 8px;"></div>
+
+            <div style="display: flex; gap: var(--space-md); margin-top: var(--space-lg);">
+              <button class="btn btn--primary btn--lg" id="btn-save-list">Save Curated List</button>
+              <button class="btn btn--secondary" id="btn-clear-list">Clear</button>
+            </div>
+            <div id="cl-save-status" style="margin-top: var(--space-md);"></div>
+          </div>
+
+          <h3 style="margin-bottom: var(--space-md);">Existing Curated Lists</h3>
+          <div id="cl-existing-lists"></div>
+          <div style="margin-top: var(--space-lg);">
+            <button class="btn btn--crimson btn--lg" id="btn-publish-lists">Publish All Lists to Manifest</button>
+            <p style="font-size: 0.8125rem; color: var(--color-text-muted); margin-top: 8px;">
+              Tags selected items as featured, binds hypothesis badges, and sets chapter positions in the manifest.
+            </p>
+          </div>
+        </div>
+
+        <div class="admin-panel" id="panel-normalizer">
+          <h2 style="margin-bottom: var(--space-xs);">Data Normalizer</h2>
+          <p style="margin-bottom: var(--space-lg); color: var(--color-text-secondary);">
+            Strip Shodan/Censys/Prometheus CSVs down to investigation-essential columns. Choose exactly which fields to keep &mdash; raw files stay untouched.
+            Normalized output gets SHA-256 hashes and full chain-of-custody tracking.
+          </p>
+
+          <div id="norm-scan-results"></div>
+          <button class="btn btn--secondary btn--lg" id="btn-norm-scan" style="margin-bottom: var(--space-lg);">Scan for CSV Files</button>
+          <div class="ingest-log" id="norm-log" style="display: none; margin-top: var(--space-md);"></div>
+        </div>
+
+        <div class="admin-panel" id="panel-provenance">
+          <h2 style="margin-bottom: var(--space-xs);">Data Provenance &amp; Chain of Custody</h2>
+          <p style="margin-bottom: var(--space-lg); color: var(--color-text-secondary);">
+            Central registry of all normalized datasets with source hashes, output hashes, format detection, and transformation audit trail.
+          </p>
+          <div class="grid grid--3" style="gap: var(--space-md); margin-bottom: var(--space-xl);" id="prov-summary"></div>
+          <div id="prov-list"></div>
+        </div>
+
+        <div class="admin-panel" id="panel-pipeline">
+          <h2 style="margin-bottom: var(--space-xs);">Data Pipeline</h2>
+          <p style="margin-bottom: var(--space-lg); color: var(--color-text-secondary);">
+            AUDIT &rarr; EXTRACT &rarr; TRANSFORM &rarr; DASHBOARD pipeline for Example-Target spreadsheet data.
+          </p>
+
+          <div class="grid grid--3" style="gap: var(--space-md); margin-bottom: var(--space-xl);" id="pipeline-summary">
+            <div class="card" style="text-align: center; padding: var(--space-lg);">
+              <div style="font-size: 2rem; font-weight: 700;" id="pipe-file-count">--</div>
+              <div style="font-size: 0.8125rem; color: var(--color-text-muted);">Files Audited</div>
+            </div>
+            <div class="card" style="text-align: center; padding: var(--space-lg);">
+              <div style="font-size: 2rem; font-weight: 700;" id="pipe-row-count">--</div>
+              <div style="font-size: 0.8125rem; color: var(--color-text-muted);">Total Rows</div>
+            </div>
+            <div class="card" style="text-align: center; padding: var(--space-lg);">
+              <div style="font-size: 2rem; font-weight: 700;" id="pipe-extract-count">--</div>
+              <div style="font-size: 0.8125rem; color: var(--color-text-muted);">Extracted</div>
+            </div>
+          </div>
+
+          <div class="card" style="margin-bottom: var(--space-lg);">
+            <h3 style="margin-bottom: var(--space-md);">Pipeline Steps</h3>
+            <div id="pipeline-steps" style="font-size: 0.9375rem;">
+              <div style="display:flex;align-items:center;gap:var(--space-sm);margin-bottom:8px;">
+                <span class="status-dot" id="pipe-step-audit"></span>
+                <strong>1. AUDIT</strong> &mdash; Inventory all files, compute SHA-256 hashes, extract schemas
+                <span class="badge badge--navy" id="pipe-audit-badge" style="margin-left:auto;"></span>
+              </div>
+              <div style="display:flex;align-items:center;gap:var(--space-sm);margin-bottom:8px;">
+                <span class="status-dot" id="pipe-step-extract"></span>
+                <strong>2. EXTRACT</strong> &mdash; Parse high-value spreadsheets into normalized JSON
+                <span class="badge badge--navy" id="pipe-extract-badge" style="margin-left:auto;"></span>
+              </div>
+              <div style="display:flex;align-items:center;gap:var(--space-sm);margin-bottom:8px;">
+                <span class="status-dot" id="pipe-step-transform"></span>
+                <strong>3. TRANSFORM</strong> &mdash; Dedup, cross-reference, merge with evidence manifest
+                <span class="badge badge--navy" id="pipe-transform-badge" style="margin-left:auto;"></span>
+              </div>
+              <div style="display:flex;align-items:center;gap:var(--space-sm);">
+                <span class="status-dot" id="pipe-step-dashboard"></span>
+                <strong>4. DASHBOARD</strong> &mdash; Wire into visualizations
+                <span class="badge badge--navy" id="pipe-dashboard-badge" style="margin-left:auto;"></span>
+              </div>
+            </div>
+          </div>
+
+          <div id="pipeline-top-files" style="margin-bottom: var(--space-lg);"></div>
+
+          <div style="display: flex; gap: var(--space-md); flex-wrap: wrap;">
+            <button class="btn btn--primary btn--lg" id="btn-pipe-audit">Run Audit</button>
+            <button class="btn btn--secondary btn--lg" id="btn-pipe-extract" disabled>Run Extract</button>
+            <button class="btn btn--secondary btn--lg" id="btn-pipe-transform" disabled>Run Transform</button>
+          </div>
+          <div class="ingest-log" id="pipeline-log" style="margin-top: var(--space-lg); display: none;"></div>
+        </div>
+
+        <div class="admin-panel" id="panel-ingest">
+          <h2 style="margin-bottom: var(--space-lg);">Ingest CSV / JSON Data</h2>
+          <p style="margin-bottom: var(--space-lg); color: var(--color-text-secondary);">
+            Bulk import evidence from Shodan exports, Censys results, RIPEstat BGP data, or custom CSV/JSON files.
+          </p>
+          <div class="upload-zone" id="ingest-zone">
+            <div class="upload-zone__icon">&#128202;</div>
+            <div class="upload-zone__text">Drop CSV or JSON files here</div>
+            <div class="upload-zone__hint">Supported: Shodan CSV, Censys JSON, RIPEstat BGP CSV, custom formats</div>
+            <input type="file" id="ingest-input" accept=".csv,.json" style="display:none">
+          </div>
+          <div id="ingest-preview" style="margin-top: var(--space-lg);"></div>
+          <div class="form-group" style="margin-top: var(--space-lg);">
+            <label class="form-label">Default Hypothesis Badges</label>
+            <div class="form-checkbox-group">
+              <label class="form-checkbox-label"><input type="checkbox" name="ingest-hyp" value="H1"><span>H1</span></label>
+              <label class="form-checkbox-label"><input type="checkbox" name="ingest-hyp" value="H2"><span>H2</span></label>
+              <label class="form-checkbox-label"><input type="checkbox" name="ingest-hyp" value="H3"><span>H3</span></label>
+              <label class="form-checkbox-label"><input type="checkbox" name="ingest-hyp" value="H4"><span>H4</span></label>
+              <label class="form-checkbox-label"><input type="checkbox" name="ingest-hyp" value="H5"><span>H5</span></label>
+            </div>
+          </div>
+          <div class="grid grid--2" style="gap: var(--space-md);">
+            <div class="form-group">
+              <label class="form-label">Default Sector</label>
+              <select class="form-select" id="ingest-sector">
+                <option value="">Auto-detect</option>
+                <option value="dhs_fema_cbp">DHS/FEMA/CBP</option>
+                <option value="nnsa">NNSA</option>
+                <option value="treasury">Treasury</option>
+                <option value="dod">DoD</option>
+                <option value="multiple">Multiple</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Data Source</label>
+              <input type="text" class="form-input" id="ingest-source" placeholder="e.g., Shodan export 2025-10-28">
+            </div>
+          </div>
+          <button class="btn btn--primary btn--lg" id="btn-ingest" disabled>Import Records</button>
+          <div class="ingest-log" id="ingest-log" style="margin-top: var(--space-md); display: none;"></div>
+        </div>
+
+        <div class="admin-panel" id="panel-timeline">
+          <h2 style="margin-bottom: var(--space-xs);">Timeline Editor</h2>
+          <p style="margin-bottom: var(--space-lg); color: var(--color-text-secondary);">
+            Tag evidence with event dates and manage timeline tracks for the dual-timeline visualization.
+          </p>
+
+          <div class="card" style="margin-bottom: var(--space-lg);">
+            <h3 style="margin-bottom: var(--space-md);">Add Timeline Event</h3>
+            <div class="grid grid--2" style="gap: var(--space-md);">
+              <div class="form-group">
+                <label class="form-label">Event Date</label>
+                <input type="date" class="form-input" id="tl-date">
+              </div>
+              <div class="form-group">
+                <label class="form-label">Track</label>
+                <select class="form-select" id="tl-track">
+                  <option value="">Select track...</option>
+                </select>
+              </div>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Event Title</label>
+              <input type="text" class="form-input" id="tl-title" placeholder="Brief event description">
+            </div>
+            <div class="form-group">
+              <label class="form-label">Details</label>
+              <textarea class="form-textarea" id="tl-details" placeholder="Extended event description..." style="min-height:60px"></textarea>
+            </div>
+            <div class="grid grid--2" style="gap: var(--space-md);">
+              <div class="form-group">
+                <label class="form-label">Linked Evidence ID</label>
+                <input type="text" class="form-input" id="tl-evidence-id" placeholder="e.g., RD-968527591">
+              </div>
+              <div class="form-group">
+                <label class="form-label">Significance</label>
+                <select class="form-select" id="tl-significance">
+                  <option value="normal">Normal</option>
+                  <option value="major">Major Event</option>
+                  <option value="critical">Critical / Breach</option>
+                </select>
+              </div>
+            </div>
+            <div style="display:flex;gap:var(--space-md);margin-top:var(--space-md);">
+              <button class="btn btn--primary" id="btn-tl-add">Add Event</button>
+              <button class="btn btn--secondary" id="btn-tl-clear">Clear</button>
+            </div>
+            <div id="tl-save-status" style="margin-top:var(--space-sm)"></div>
+          </div>
+
+          <h3 style="margin-bottom: var(--space-md);">Timeline Events</h3>
+          <div class="table-wrapper" style="max-height:400px;overflow-y:auto;">
+            <table class="evidence-table">
+              <thead><tr><th>Date</th><th>Track</th><th>Title</th><th>Evidence</th><th>Actions</th></tr></thead>
+              <tbody id="tl-tbody"></tbody>
+            </table>
+          </div>
+          <div id="tl-count" style="margin-top:var(--space-md);font-size:0.875rem;color:var(--color-text-muted)"></div>
+        </div>
+
+        <div class="admin-panel" id="panel-settings">
+          <h2 style="margin-bottom: var(--space-xs);">Site Settings</h2>
+          <p style="margin-bottom: var(--space-lg); color: var(--color-text-secondary);">
+            Edit the centralized project configuration. Changes apply site-wide.
+          </p>
+
+          <div class="card" style="margin-bottom: var(--space-lg);">
+            <h3 style="margin-bottom: var(--space-md);">Site Identity</h3>
+            <div class="grid grid--2" style="gap: var(--space-md);">
+              <div class="form-group">
+                <label class="form-label">Site Title</label>
+                <input type="text" class="form-input" id="cfg-title">
+              </div>
+              <div class="form-group">
+                <label class="form-label">Subtitle</label>
+                <input type="text" class="form-input" id="cfg-subtitle">
+              </div>
+            </div>
+            <div class="grid grid--2" style="gap: var(--space-md);">
+              <div class="form-group">
+                <label class="form-label">Classification Banner Text</label>
+                <input type="text" class="form-input" id="cfg-classification">
+              </div>
+              <div class="form-group">
+                <label class="form-label">Report Date / Version</label>
+                <input type="text" class="form-input" id="cfg-date">
+              </div>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Description</label>
+              <textarea class="form-textarea" id="cfg-description" style="min-height:60px"></textarea>
+            </div>
+          </div>
+
+          <div class="card" style="margin-bottom: var(--space-lg);">
+            <h3 style="margin-bottom: var(--space-md);">Author</h3>
+            <div class="grid grid--2" style="gap: var(--space-md);">
+              <div class="form-group">
+                <label class="form-label">Name</label>
+                <input type="text" class="form-input" id="cfg-author-name">
+              </div>
+              <div class="form-group">
+                <label class="form-label">Organization</label>
+                <input type="text" class="form-input" id="cfg-author-org">
+              </div>
+            </div>
+            <div class="grid grid--2" style="gap: var(--space-md);">
+              <div class="form-group">
+                <label class="form-label">Contact</label>
+                <input type="text" class="form-input" id="cfg-author-contact">
+              </div>
+              <div class="form-group">
+                <label class="form-label">PGP Key ID</label>
+                <input type="text" class="form-input" id="cfg-author-pgp">
+              </div>
+            </div>
+          </div>
+
+          <div class="card" style="margin-bottom: var(--space-lg);">
+            <h3 style="margin-bottom: var(--space-md);">Key Metrics</h3>
+            <div class="grid grid--3" style="gap: var(--space-md);">
+              <div class="form-group">
+                <label class="form-label">Agencies Affected</label>
+                <input type="number" class="form-input" id="cfg-metric-agencies">
+              </div>
+              <div class="form-group">
+                <label class="form-label">CVEs Identified</label>
+                <input type="number" class="form-input" id="cfg-metric-cves">
+              </div>
+              <div class="form-group">
+                <label class="form-label">Countries Involved</label>
+                <input type="number" class="form-input" id="cfg-metric-countries">
+              </div>
+              <div class="form-group">
+                <label class="form-label">Days of Exposure</label>
+                <input type="number" class="form-input" id="cfg-metric-exposure">
+              </div>
+            </div>
+          </div>
+
+          <div style="display:flex;gap:var(--space-md);">
+            <button class="btn btn--primary btn--lg" id="btn-save-config">Save Configuration</button>
+            <button class="btn btn--secondary btn--lg" id="btn-reload-config">Reload</button>
+          </div>
+          <div id="cfg-save-status" style="margin-top:var(--space-md)"></div>
+        </div>
+
+        <div class="admin-panel" id="panel-build">
+          <h2 style="margin-bottom: var(--space-lg);">Build &amp; Publish</h2>
+          <p style="margin-bottom: var(--space-lg); color: var(--color-text-secondary);">
+            Rebuild the evidence manifest and site data files.
+          </p>
+          <div class="card" style="margin-bottom: var(--space-lg);">
+            <h4 style="margin-bottom: var(--space-md);">Current Status</h4>
+            <div id="build-status" style="font-size: 0.9375rem;">
+              <div style="margin-bottom: 8px;"><span class="status-dot status-dot--ok"></span> <strong id="status-count">0</strong> evidence items in manifest</div>
+              <div style="margin-bottom: 8px;"><span class="status-dot status-dot--ok"></span> <strong id="status-meta">0</strong> metadata sidecar files</div>
+              <div style="margin-bottom: 8px;"><span class="status-dot status-dot--ok"></span> <strong id="status-curated">0</strong> curated lists</div>
+              <div style="margin-bottom: 8px;"><span class="status-dot status-dot--ok"></span> <strong id="status-provenance">0</strong> provenance records</div>
+              <div><span class="status-dot status-dot--warn"></span> Last build: <span id="status-last-build">Unknown</span></div>
+            </div>
+          </div>
+          <div style="display: flex; gap: var(--space-md); flex-wrap: wrap;">
+            <button class="btn btn--primary btn--lg" id="btn-build">Rebuild Manifest</button>
+            <button class="btn btn--secondary btn--lg" id="btn-ingest-rawdata">Scan &amp; Ingest rawdata/</button>
+            <button class="btn btn--secondary btn--lg" id="btn-build-timelines">Rebuild Timelines</button>
+            <button class="btn btn--crimson btn--lg" id="btn-build-all">Rebuild Everything</button>
+          </div>
+          <div class="ingest-log" id="build-log" style="margin-top: var(--space-lg); display: none;"></div>
+        </div>
+
+        <div class="admin-panel" id="panel-dashboards">
+          <h2 style="margin-bottom: var(--space-xs);">Dashboard Pages</h2>
+          <p style="margin-bottom: var(--space-lg); color: var(--color-text-secondary);">
+            Manage investigation dashboard pages. View status, open dashboards, and control which pages appear in the site navigation.
+          </p>
+
+          <div class="grid grid--3" style="gap: var(--space-md); margin-bottom: var(--space-xl);" id="dash-pages-summary"></div>
+
+          <div id="dash-pages-list"></div>
+        </div>
+
+        <div class="admin-panel" id="panel-extractions">
+          <h2 style="margin-bottom: var(--space-xs);">Sprint Extractions</h2>
+          <p style="margin-bottom: var(--space-lg); color: var(--color-text-secondary);">
+            View and run data extraction scripts. Each sprint targets specific source files and produces structured JSON for the dashboard pipeline.
+          </p>
+
+          <div class="grid grid--3" style="gap: var(--space-md); margin-bottom: var(--space-xl);" id="extract-summary"></div>
+
+          <div class="card" style="margin-bottom: var(--space-lg);">
+            <h3 style="margin-bottom: var(--space-md);">Extraction Scripts</h3>
+            <div id="extract-scripts-list"></div>
+            <div style="display: flex; gap: var(--space-md); flex-wrap: wrap; margin-top: var(--space-lg);">
+              <button class="btn btn--primary btn--lg" id="btn-run-sprint1">Run Sprint 1 Extraction</button>
+              <button class="btn btn--secondary btn--lg" id="btn-refresh-extractions">Refresh Status</button>
+            </div>
+          </div>
+
+          <div class="card" style="margin-bottom: var(--space-lg);">
+            <h3 style="margin-bottom: var(--space-md);">Extraction Results</h3>
+            <div class="table-wrapper" style="max-height: 500px; overflow-y: auto;">
+              <table class="evidence-table">
+                <thead>
+                  <tr>
+                    <th>File</th>
+                    <th>Records</th>
+                    <th>Size</th>
+                    <th>Last Modified</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="extract-results-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="ingest-log" id="extract-log" style="display: none;"></div>
+        </div>
+
+        <!-- Agent Scratchpad Panel -->
+        <div class="admin-panel" id="panel-scratchpad">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-md);">
+            <h2 style="margin-bottom: 0;">Agent Scratchpad</h2>
+            <button class="btn btn--sm" id="btn-refresh-scratchpad">Refresh</button>
+          </div>
+          <p style="margin-bottom: var(--space-lg); color: var(--color-text-secondary);">
+            Impressions and follow-up flags captured by agents during data ingestion. Each flag identifies datasets to analyze further, comparisons to run, or data quality issues.
+          </p>
+
+          <div class="grid grid--3" style="gap: var(--space-md); margin-bottom: var(--space-xl);" id="scratchpad-summary"></div>
+
+          <div style="display: flex; gap: var(--space-sm); margin-bottom: var(--space-md);">
+            <button class="btn btn--sm scratchpad-filter active" data-filter="all">All</button>
+            <button class="btn btn--sm scratchpad-filter" data-filter="open">Open</button>
+            <button class="btn btn--sm scratchpad-filter" data-filter="closed">Closed</button>
+            <button class="btn btn--sm scratchpad-filter" data-filter="high">High Priority</button>
+          </div>
+
+          <div id="scratchpad-entries"></div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <script src="assets/admin.js"></script>
+</body>
+</html>
